@@ -18,6 +18,8 @@ RSpec.describe "Stock reservations" do
     result = check("unsafe")
     expect(result).to violate_invariant("Nonnegative")
     expect(result.trace(:stock, &:name)).to match_trace(expected)
+    scenario = SpecHike::Scenario.load(File.join(__dir__, "../examples/oversell-scenario.json"))
+    expect(result.scenario(:stock, &:name)).to eq(scenario)
   end
 
   it "checks observed stock against the same fixture without running TLC" do

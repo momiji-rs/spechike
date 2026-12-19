@@ -10,7 +10,8 @@ module SpecHike
       @field = field
       @expected = expected
       @actual = actual
-      super("step #{step} #{action} #{field} expected #{expected.inspect}, got #{actual.inspect}")
+      position = step.zero? ? "initial state" : "step #{step} #{action}"
+      super("#{position} #{field} expected #{expected.inspect}, got #{actual.inspect}")
     end
   end
 
@@ -33,20 +34,22 @@ module SpecHike
       raise ArgumentError, "Duplicate observer for #{name}" if @observers.key?(name)
       raise ArgumentError, "Cannot add observations after recording" unless events.empty?
 
-      @observers[name] = set ? -> { Trace.sort_set(reader.call, name, events.length + 1) } : reader
+      @observers[name] = set ? ->(step) { Trace.sort_set(reader.call, name, step) } : ->(_step) { reader.call }
     end
 
     def fields
       @observers.keys
     end
 
+    def observations(step)
+      @observers.transform_values { |read| Trace.snapshot(read.call(step), 1) }
+    end
+
     def record(action, context: nil)
       raise ArgumentError, "Expected a context hash" unless context.nil? || context.is_a?(Hash)
 
       event = context ? Trace.event(action, context: context) : Trace.event(action)
-      @observers.each do |field, reader|
-        event[field] = Trace.snapshot(reader.call, 1)
-      end
+      event.merge!(observations(events.length + 1))
       events << event
       event
     end
@@ -56,6 +59,13 @@ module SpecHike
     def initialize
       @handlers = {}
       @recorder = Recorder.new
+    end
+
+    def initial(&setup)
+      raise ArgumentError, "Missing initial setup" unless setup
+      raise ArgumentError, "Duplicate initial setup" if @setup
+
+      @setup = setup
     end
 
     def action(name, &handler)
@@ -73,35 +83,49 @@ module SpecHike
       @recorder.observe(field, set: set, &reader)
     end
 
-    def run(events)
-      raise Error, "Cannot replay an empty trace" if events.empty?
+    def run(events, initial: nil)
+      raise Error, "Initial setup requires a scenario" if @setup && !initial
+      raise Error, "Cannot replay an empty trace" if events.empty? && !initial
       raise Error, "Register at least one observer" if @recorder.fields.empty?
 
+      validate_fields(initial.keys, "initial state") if initial
       events.each_with_index { |event, index| validate(event, index + 1) }
+      if initial
+        @setup&.call(Trace.snapshot(initial))
+        compare(initial, @recorder.observations(0), 0, nil)
+      end
+
       events.each_with_index do |event, index|
         action = event.fetch("action")
         arguments = Trace.snapshot(event.fetch("context", {})).transform_keys(&:to_sym)
         @handlers.fetch(action).call(**arguments)
         actual = @recorder.record(action, context: event["context"])
-        @recorder.fields.each do |name|
-          next if event.fetch(name) == actual.fetch(name)
-
-          raise StateMismatch.new(index + 1, action, name, event.fetch(name), actual.fetch(name))
-        end
+        compare(event, actual, index + 1, action)
       end
       @recorder.events
     end
 
     private
 
+    def compare(expected, actual, step, action)
+      @recorder.fields.each do |name|
+        next if expected.fetch(name) == actual.fetch(name)
+
+        raise StateMismatch.new(step, action, name, expected.fetch(name), actual.fetch(name))
+      end
+    end
+
+    def validate_fields(fields, position)
+      unless fields.sort == @recorder.fields.sort
+        raise Error, "#{position} has fields #{fields.inspect}, observing #{@recorder.fields.inspect}"
+      end
+    end
+
     def validate(event, step)
       action = event.fetch("action")
       position = "step #{step} #{action}"
       handler = @handlers.fetch(action) { raise Error, "#{position} has no handler" }
-      fields = event.keys - %w[action context]
-      unless fields.sort == @recorder.fields.sort
-        raise Error, "#{position} has fields #{fields.inspect}, observing #{@recorder.fields.inspect}"
-      end
+      validate_fields(event.keys - %w[action context], position)
 
       context = event.fetch("context", {})
       raise Error, "#{position} needs a context object" unless context.is_a?(Hash)
@@ -123,13 +147,19 @@ module SpecHike
   def self.replay(source)
     raise ArgumentError, "Provide a block to register actions and observers" unless block_given?
 
-    events = if source.is_a?(String) || source.respond_to?(:to_path)
-               Trace.load(source)
-             else
-               Trace.normalize(source)
-             end
+    input = if source.is_a?(Scenario)
+              source
+            elsif source.is_a?(String) || source.respond_to?(:to_path)
+              Trace.read(source) { |data| data.is_a?(Hash) ? Scenario.parse(data) : Trace.normalize(data) }
+            else
+              Trace.normalize(source)
+            end
     replay = Replay.new
     yield replay
-    replay.run(events)
+    if input.is_a?(Scenario)
+      replay.run(input.events, initial: input.initial)
+    else
+      replay.run(input)
+    end
   end
 end

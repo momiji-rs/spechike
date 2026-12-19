@@ -47,6 +47,12 @@ class SpecHikeTest < Minitest::Test
       assert result.violated?
       assert_equal "Nonnegative", result.invariant
       assert_empty result.steps
+      scenario = result.scenario(:stock)
+      assert_empty scenario.events
+      assert_empty SpecHike.replay(scenario) { |r| r.observe(:stock) { -1 } }
+      assert_raises(SpecHike::StateMismatch) do
+        SpecHike.replay(scenario) { |r| r.observe(:stock) { 1 } }
+      end
       assert_equal(-1, result.states.first.fetch("stock"))
       assert_match(/initial state/, assert_raises(SpecHike::Violation) { result.verify! }.message)
     end

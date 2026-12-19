@@ -4,21 +4,32 @@ module SpecHike
   module Trace
     module_function
 
-    def project(result, *fields, sets: [], &label)
+    def project(result, *fields, sets: [], scenario: false, &label)
       ordered = fields.map(&:to_s)
       unordered = Array(sets).map(&:to_s)
       names = ordered + unordered
       raise ArgumentError, "Duplicate trace field" unless names.uniq == names
       raise ArgumentError, "Reserved trace field" if names.intersect?(%w[action context])
 
-      result.replay.with_index(1).map do |step, index|
+      events = result.replay.with_index(1).map do |step, index|
         values = {}
         values["context"] = step.context unless label || step.context.empty?
-        names.each do |name|
-          value = step.after.fetch(name) { raise Error, "Step #{index} #{step.name} missing field #{name}" }
-          values[name] = unordered.include?(name) ? sort_set(value, name, index) : value
-        end
+        values.merge!(project_state(step.after, names, unordered, index, step.name))
         event(label ? label.call(step) : step.name, **values)
+      end
+      return events unless scenario
+
+      initial = project_state(result.states.fetch(0), names, unordered, 0, nil)
+      Scenario.new(invariant: result.invariant, initial: initial, events: events)
+    end
+
+    def project_state(state, names, unordered, index, action)
+      names.to_h do |name|
+        value = state.fetch(name) do
+          position = action ? "Step #{index} #{action}" : "Initial state"
+          raise Error, "#{position} missing field #{name}"
+        end
+        [name, unordered.include?(name) ? sort_set(value, name, index) : value]
       end
     end
 
@@ -30,9 +41,13 @@ module SpecHike
     end
 
     def load(path)
-      normalize(JSON.parse(File.read(path)))
+      read(path) { |data| normalize(data) }
+    end
+
+    def read(path, kind: "trace")
+      yield JSON.parse(File.read(path))
     rescue SystemCallError, JSON::ParserError, Error => e
-      raise Error, "Cannot load trace #{path} (#{e.message})"
+      raise Error, "Cannot load #{kind} #{path} (#{e.message})"
     end
 
     def write(path, events)

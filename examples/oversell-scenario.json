@@ -1,0 +1,8 @@
+{
+  "invariant": "Nonnegative",
+  "initial": { "stock": 1 },
+  "events": [
+    { "action": "Buy", "stock": 0 },
+    { "action": "Buy", "stock": -1 }
+  ]
+}
