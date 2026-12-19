@@ -36,6 +36,10 @@ module SpecHike
       steps.each(&block)
     end
 
+    def trace(*fields, sets: [], &label)
+      Trace.project(self, *fields, sets: sets, &label)
+    end
+
     def to_h
       super.merge(steps: steps.map(&:to_h))
     end
@@ -46,4 +50,5 @@ module SpecHike
   end
 end
 
+require_relative "spechike/trace"
 require_relative "spechike/runner"
