@@ -30,19 +30,20 @@ module SpecHike
     end
 
     def load(path)
-      validate(snapshot(JSON.parse(File.read(path))))
+      normalize(JSON.parse(File.read(path)))
     rescue SystemCallError, JSON::ParserError, Error => e
       raise Error, "Cannot load trace #{path} (#{e.message})"
     end
 
     def write(path, events)
-      data = JSON.pretty_generate(validate(snapshot(events)))
+      data = JSON.pretty_generate(normalize(events))
       File.write(path, "#{data}\n")
     rescue SystemCallError, JSON::GeneratorError, Error => e
       raise Error, "Cannot write trace #{path} (#{e.message})"
     end
 
-    def validate(events)
+    def normalize(input)
+      events = snapshot(input)
       raise Error, "Expected a JSON array of events" unless events.is_a?(Array)
 
       events.each_with_index do |row, index|
@@ -87,6 +88,6 @@ module SpecHike
       end
     end
 
-    private_class_method :validate, :valid_action?, :sort_set, :snapshot
+    private_class_method :valid_action?
   end
 end
