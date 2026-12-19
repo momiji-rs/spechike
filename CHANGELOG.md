@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+* Drive Ruby operations from projected events or a JSON fixture with `SpecHike.replay`. Register action handlers and state observers explicitly.
+* Stop at the first divergent step with `SpecHike::StateMismatch` and inspect the action, field, expected and actual values.
+* Capture multiple events from one operation with `SpecHike::Recorder` for comparison with `match_trace`.
+
 ## 0.2.0
 
 * Compare model runs and Ruby observations with the optional RSpec matchers in `spechike/rspec`.

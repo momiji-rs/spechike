@@ -29,4 +29,25 @@ RSpec.describe "Stock reservations" do
 
     expect(events).to match_trace(expected)
   end
+
+  it "drives a Ruby operation from the fixture" do
+    stock = 1
+    events = SpecHike.replay(expected) do |replay|
+      replay.action(:Buy) { stock -= 1 }
+      replay.observe(:stock) { stock }
+    end
+
+    expect(events).to match_trace(expected)
+    expect(stock).to eq(-1)
+  end
+
+  it "reports the step where a guarded implementation diverges" do
+    stock = 1
+    expect do
+      SpecHike.replay(expected) do |replay|
+        replay.action(:Buy) { stock -= 1 if stock.positive? }
+        replay.observe(:stock) { stock }
+      end
+    end.to raise_error(SpecHike::StateMismatch, "step 2 Buy stock expected -1, got 0")
+  end
 end

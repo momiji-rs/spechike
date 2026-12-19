@@ -31,7 +31,7 @@ result.replay do |step|
 end
 ```
 
-Use explicit handlers for actions in a replay. A counterexample is input for a test. Do not evaluate action names as Ruby or trigger real external effects.
+Use `result.replay` to iterate over raw steps or [stateful replay](#stateful-replay) to run Ruby handlers and check their results. A counterexample is input for a test. Do not evaluate action names as Ruby or trigger real external effects.
 
 ## Trace fixtures
 
@@ -66,6 +66,83 @@ outside the test run.
   arrays keep their order. Use the same ordering in your Ruby observations.
 * An initial violation has no events. Check `result.states.first` for its
   initial state. Asking for a trace of a passing result raises `SpecHike::Error`.
+
+## Stateful replay
+
+When each model action corresponds to one Ruby operation, use
+`SpecHike.replay`. Give it a fixture path or an array from `result.trace`.
+Register handlers for the actions and observers for the post-state fields.
+This example runs without Java from the repository root.
+
+```ruby
+require "spechike"
+
+stock = 1
+events = SpecHike.replay("examples/oversell.json") do |replay|
+  replay.action(:Buy) { stock -= 1 }
+  replay.observe(:stock) { stock }
+end
+
+p events.map { |event| event.fetch("stock") } # [0, -1]
+```
+
+Replay invokes the registered handler once per step, reads the observers and
+compares their values with that step. It returns the observed events on success.
+If the handler stops selling at zero, the second purchase raises
+`SpecHike::StateMismatch` with `step 2 Buy stock expected -1, got 0`. The error
+exposes `step` (one-based), `action`, `field`, `expected` and `actual`.
+No later action runs. Changes already made stay in place, so use isolated
+test data and stub external services.
+
+### Keeping parameters
+
+The [stock example](examples/stateful_replay.rb) passes each action's
+`context` as keyword arguments. Nested keys remain strings. The handler
+receives a copy, so modifying its arguments leaves the fixture intact.
+
+```ruby
+require "spechike"
+
+result = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg")
+orders = []
+SpecHike.replay(result.trace(:stock, sets: [:orders])) do |replay|
+  replay.action(:Buy) { |i:| orders << i }
+  replay.observe(:stock) { 1 - orders.size }
+  replay.observe(:orders, set: true) { orders }
+end
+```
+
+Before invoking any handler, replay checks every event for a matching action,
+compatible keywords and exactly the observed fields. Register at least one
+observer. An empty trace has no action to replay. Check an initial violation
+directly with `result.states.first`. Labels such as `Buy(1)` are literal
+action names. Keep the default context when you want a single parameterized
+handler.
+
+### Recording callbacks
+
+When one operation emits several events, use `SpecHike::Recorder` to observe
+the actual order. Call `record` at each callback. It reads every observer
+and snapshots the result immediately.
+
+```ruby
+require "spechike"
+
+reserved = []
+trace = SpecHike::Recorder.new do |recorder|
+  recorder.observe(:reserved, set: true) { reserved }
+end
+
+reserved << 2
+trace.record("Reserve", context: { i: 2 })
+reserved.clear
+trace.record("Release", context: { i: 2 })
+p trace.events.map { |event| event.fetch("reserved") } # [[2], []]
+```
+
+In RSpec, compare `trace.events` with `match_trace(expected)` after the
+operation returns. A recorder collects events without driving the application.
+Use a fresh recorder per test. Both APIs are synchronous.
 
 ## Rails and RSpec
 

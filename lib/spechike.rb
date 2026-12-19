@@ -51,4 +51,5 @@ module SpecHike
 end
 
 require_relative "spechike/trace"
+require_relative "spechike/replay"
 require_relative "spechike/runner"

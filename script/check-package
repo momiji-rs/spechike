@@ -23,6 +23,12 @@ abort "RSpec loaded by default" if defined?(RSpec)
 abort "Missing RSpec adapter" unless Gem.find_files("spechike/rspec.rb").any?
 events = SpecHike::Trace.load(ARGV.fetch(0))
 abort "Invalid stock fixture" unless events == [0, -1].map { |n| SpecHike::Trace.event("Buy", stock: n) }
+stock = 1
+observed = SpecHike.replay(ARGV.fetch(0)) do |replay|
+  replay.action(:Buy) { stock -= 1 }
+  replay.observe(:stock) { stock }
+end
+abort "Replay failed" unless observed == events && stock == -1
 RUBY
 "$cli" install
 "$cli" "$examples/Stock.tla" "$examples/safe.cfg" > result.json
@@ -36,3 +42,4 @@ status=0
 test "$status" = 2
 grep -Fq "Missing file" error.log
 ruby "$examples/replay.rb"
+ruby "$examples/stateful_replay.rb"
