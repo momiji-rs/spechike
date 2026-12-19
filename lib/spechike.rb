@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+require "json"
+require "tmpdir"
+require_relative "spechike/version"
+require_relative "spechike/jar"
+
+module SpecHike
+  class Error < StandardError; end
+  class TimeoutError < Error; end
+
+  class Violation < Error
+    attr_reader :result
+
+    def initialize(result)
+      @result = result
+      path = result.steps.empty? ? "initial state" : result.steps.map(&:name).join(" -> ")
+      super("#{result.invariant} violated (#{path})")
+    end
+  end
+
+  Step = Data.define(:name, :context, :before, :after)
+  Result = Data.define(:status, :distinct_states, :invariant, :states, :steps) do
+    def passed? = status == :passed
+    def violated? = status == :violated
+
+    def verify!
+      raise Violation, self if violated?
+
+      self
+    end
+
+    def replay(&block)
+      raise Error, "No counterexample to replay" unless violated?
+
+      steps.each(&block)
+    end
+
+    def to_h
+      super.merge(steps: steps.map(&:to_h))
+    end
+  end
+
+  def self.check(model, config:, jar: Jar.path, java: ENV.fetch("TLC_JAVA", "java"), timeout: 30)
+    Runner.new(jar, java, timeout).check(File.expand_path(model), File.expand_path(config))
+  end
+end
+
+require_relative "spechike/runner"

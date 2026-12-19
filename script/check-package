@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+version="$(ruby -Ilib -rspechike/version -e 'print SpecHike::VERSION')"
+archive="$root/pkg/spechike-$version.gem"
+mkdir -p pkg
+gem build spechike.gemspec --strict --output "$archive"
+
+cd "$work"
+export GEM_HOME="$work/gems"
+export GEM_PATH="$GEM_HOME"
+export XDG_CACHE_HOME="$work/cache"
+unset TLC_JAR RUBYLIB
+gem install --local --no-document "$archive"
+cli="$GEM_HOME/bin/spechike"
+test "$("$cli" --version)" = "$version"
+"$cli" install
+examples="$GEM_HOME/gems/spechike-$version/examples"
+"$cli" "$examples/Stock.tla" "$examples/safe.cfg" > result.json
+ruby -rjson -e 'abort unless JSON.parse(File.read("result.json")).fetch("status") == "passed"'
+status=0
+"$cli" "$examples/Stock.tla" "$examples/unsafe.cfg" > failure.json || status=$?
+test "$status" = 1
+ruby -rjson -e 'abort unless JSON.parse(File.read("failure.json")).fetch("invariant") == "Nonnegative"'
+status=0
+"$cli" "$examples/Stock.tla" missing.cfg 2> error.log || status=$?
+test "$status" = 2
+grep -Fq "Missing file" error.log
+ruby "$examples/replay.rb"
