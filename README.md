@@ -33,47 +33,91 @@ end
 
 Use explicit handlers for actions in a replay. A counterexample is input for a test. Do not evaluate action names as Ruby or trigger real external effects.
 
-## Rails and RSpec
+## Trace fixtures
 
-Add `gem "spechike", group: :test, require: false` to the Gemfile. Run `bundle install` and `bundle exec spechike install` in the test environment. Copy the [stock model](examples/Stock.tla) and [safe configuration](examples/safe.cfg) to `spec/formal`.
+Use a small JSON fixture to check the same behavior in a model and in a Ruby
+test. Each event has a string `action` and the fields you chose to observe
+**after** that action. From the repository root, capture a counterexample once.
 
 ```ruby
-require "rails_helper"
 require "spechike"
 
-RSpec.describe "Stock reservations" do
-  it "never sells the same unit twice" do
-    dir = Rails.root.join("spec/formal")
-    SpecHike.check(dir.join("Stock.tla"), config: dir.join("safe.cfg")).verify!
+result = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg")
+abort "Unexpected result" unless result.invariant == "Nonnegative"
+
+events = result.trace(:stock, &:name)
+SpecHike::Trace.write("oversell.json", events)
+```
+
+This example ignores buyer identity because either buyer can order first.
+The resulting [fixture](examples/oversell.json) records two purchases with
+stock falling to zero and then to minus one. Review changes to the fixture
+like test expectations. `Trace.write` replaces the given file, so keep it
+outside the test run.
+
+* `result.trace(:stock)` keeps each action name, its nonempty `context` and
+  the selected post-state values. Missing fields raise `SpecHike::Error`.
+  The keys `action` and `context` are reserved.
+* A block replaces the action name and context with one label. For example,
+  `result.trace(:stock) { |s| "#{s.name}(#{s.context.fetch("i")})" }` records
+  the buyer ID in the action. Use `&:name` to drop all parameters.
+* `result.trace(:stock, sets: [:orders])` also includes `orders`, sorted on a
+  copy. Use this for sets of comparable values such as integer IDs. Ordinary
+  arrays keep their order. Use the same ordering in your Ruby observations.
+* An initial violation has no events. Check `result.states.first` for its
+  initial state. Asking for a trace of a passing result raises `SpecHike::Error`.
+
+## Rails and RSpec
+
+In an RSpec project, add `gem "spechike", group: :test, require: false` to
+the Gemfile and run `bundle install`. Load the matchers explicitly with
+`require "spechike/rspec"`. The core gem has no RSpec dependency.
+
+The [stock specs](spec/stock_spec.rb) use the same fixture in two tests.
+The model test needs Java and `bundle exec spechike install`.
+
+```ruby
+require "spechike/rspec"
+
+RSpec.describe "Stock model" do
+  it "checks both configurations" do
+    expected = SpecHike::Trace.load("examples/oversell.json")
+    guarded = SpecHike.check("examples/Stock.tla", config: "examples/safe.cfg")
+    expect(guarded).to pass_verification
+
+    unguarded = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg")
+    expect(unguarded).to violate_invariant("Nonnegative")
+    expect(unguarded.trace(:stock, &:name)).to match_trace(expected)
   end
 end
 ```
 
-`verify!` returns the result on success. It raises `SpecHike::Violation` on a counterexample. Inspect `error.result` for the trace. An initial violation has one state and zero steps. Context and state keys are strings.
-
-### Optional RSpec matchers (local prototype)
-
-From this checkout, run `bundle exec rspec spec/stock_spec.rb` after installing
-the test dependencies and TLC. See [the full example](spec/stock_spec.rb).
-Load the matchers explicitly in an RSpec project with `require "spechike/rspec"`.
+A separate Ruby test can run with just the JSON fixture. In Rails, pass a
+`Rails.root.join(...)` path to `Trace.load` and record values from the
+application at each step. No JVM or network access is needed here.
 
 ```ruby
-expect(guarded).to pass_verification
-expect(unguarded).to violate_invariant("Nonnegative")
+require "spechike/rspec"
 
-events = unguarded.steps.map do |step|
-  { action: step.name, stock: step.after.fetch("stock") }
+RSpec.describe "Stock observations" do
+  it "reproduces the oversell" do
+    stock = 1
+    events = 2.times.map do
+      stock -= 1
+      SpecHike::Trace.event("Buy", stock: stock)
+    end
+
+    expect(events).to match_trace(SpecHike::Trace.load("examples/oversell.json"))
+  end
 end
-expect(events).to match_trace([{ action: "Buy", stock: 0 }, { action: "Buy", stock: -1 }])
 ```
 
-Use the same expected trace to check observations collected from Ruby without
-starting TLC. The comparison requires equal lengths, order, keys and values.
-It reports the first difference, for example `step 2 Buy stock expected -1, got 0`.
-Choose the fields explicitly, normalize identifiers and sort sets on both sides.
-When reading JSON, use string keys in your observations too. A trace only
-checks the recorded observations. For a violation at initialization the trace
-is empty, so inspect `result.states.first` separately.
+`Trace.event` copies JSON values at observation time and converts symbol
+keys to strings. `match_trace` compares arrays in order, including their
+length, keys and values. It reports the first difference, for example
+`step 2 Buy stock expected -1, got 0`. Map application IDs to model IDs
+explicitly and choose which fields to check. A fixture only covers those
+observations along one path.
 
 ## What the result means
 
@@ -83,7 +127,7 @@ is empty, so inspect `result.states.first` separately.
 | Invariant violated | `result.violated?` | JSON, exit 1 |
 | Invalid input, deadlock, unsupported outcome or execution failure | `SpecHike::Error` | stderr, exit 2 |
 
-TLC explores the model under the bounds and assumptions in your configuration. A passing check cannot prove an arbitrary Ruby implementation correct. The [replay example](examples/replay.rb) compares a separate Ruby implementation to the trace.
+TLC explores the model under the bounds and assumptions in your configuration. Call `result.verify!` to raise `SpecHike::Violation` on a counterexample and inspect `error.result` for the trace. A passing check cannot prove an arbitrary Ruby implementation correct. The [replay example](examples/replay.rb) compares a separate Ruby implementation to the trace.
 
 The [refund example](examples/Refund.tla) checks five ordered balances of zero to two cents and all legal requests. That gives 1,458 inputs. The [original rule](examples/original.cfg) can round two half-cent shares up and allocate two cents for a one-cent request. The [bounded rule](examples/bounded.cfg) reserves enough capacity for later shares and passes all 8,748 reachable states. Both models start with known balances.
 
@@ -100,6 +144,7 @@ The [refund example](examples/Refund.tla) checks five ordered balances of zero t
 bundle install
 bundle exec spechike install
 COVERAGE=1 bundle exec rake test
+bundle exec rspec
 bash script/check-package
 ```
 

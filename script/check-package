@@ -17,8 +17,14 @@ unset TLC_JAR RUBYLIB
 gem install --local --no-document "$archive"
 cli="$GEM_HOME/bin/spechike"
 test "$("$cli" --version)" = "$version"
-"$cli" install
 examples="$GEM_HOME/gems/spechike-$version/examples"
+TLC_JAVA=/missing TLC_JAR=/missing ruby -rspechike - "$examples/oversell.json" <<'RUBY'
+abort "RSpec loaded by default" if defined?(RSpec)
+abort "Missing RSpec adapter" unless Gem.find_files("spechike/rspec.rb").any?
+events = SpecHike::Trace.load(ARGV.fetch(0))
+abort "Invalid stock fixture" unless events == [0, -1].map { |n| SpecHike::Trace.event("Buy", stock: n) }
+RUBY
+"$cli" install
 "$cli" "$examples/Stock.tla" "$examples/safe.cfg" > result.json
 ruby -rjson -e 'abort unless JSON.parse(File.read("result.json")).fetch("status") == "passed"'
 status=0

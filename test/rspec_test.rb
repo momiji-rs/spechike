@@ -34,6 +34,17 @@ class RSpecTest < Minitest::Test
     assert_equal "step 1 Buy stock expected 0, got -1", message
   end
 
+  def test_detects_state_divergence_even_when_actions_match
+    expected = [
+      SpecHike::Trace.event("Buy(1)", orders: [1]),
+      SpecHike::Trace.event("Buy(2)", orders: [1, 2])
+    ]
+    actual = expected.dup
+    actual[1] = SpecHike::Trace.event("Buy(2)", orders: [1])
+    message = mismatch { expect(actual).to match_trace(expected) }
+    assert_equal "step 2 Buy(2) orders expected [1, 2], got [1]", message
+  end
+
   def test_initial_violation
     result = SpecHike::Result.new(:violated, 1, "Nonnegative", [{ "stock" => -1 }], [])
     expect(result).to violate_invariant("Nonnegative")
