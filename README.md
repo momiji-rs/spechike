@@ -81,6 +81,12 @@ bash script/check-package
 
 CI tests Ruby 3.2 through 4.0 on Linux and Ruby 3.4 on macOS. SimpleCov requires at least 95% line coverage and 90% branch coverage on Ruby 3.4. Download the HTML report from the coverage artifact. The package job installs the built gem into a clean directory and checks all three exit codes.
 
+## Releases
+
+[Run the release workflow](https://github.com/momiji-rs/spechike/actions/workflows/release.yml) manually on `main` to test the RubyGems OIDC exchange without publishing. The workflow runs CI, verifies the package and requests a short-lived credential in the `release` environment. No stored RubyGems API key is needed.
+
+To publish, merge the version bump and changelog into `main`, then push a matching `vMAJOR.MINOR.PATCH` tag. The release workflow checks that the tagged commit belongs to `main` and that the version matches. It pushes the exact gem tested by CI.
+
 ## License
 
 [MIT](LICENSE)
