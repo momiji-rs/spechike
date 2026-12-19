@@ -67,6 +67,54 @@ outside the test run.
 * An initial violation has no events. Check `result.states.first` for its
   initial state. Asking for a trace of a passing result raises `SpecHike::Error`.
 
+## Scenario fixtures
+
+Use a scenario when the initial state matters. It stores the name of the
+violated invariant, the initial observations and the ordered events in a
+single [JSON fixture](examples/oversell-scenario.json). Select at least one
+field. The same projection and set ordering apply before and after actions.
+
+Capture a fixture once with TLC and review it before using it in tests.
+`write` replaces the file at the given path.
+
+```ruby
+require "spechike"
+
+result = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg")
+scenario = result.scenario(:stock, &:name)
+scenario.write("oversell-scenario.json")
+```
+
+Replay the checked-in fixture without Java. Pass the scenario object or its
+path to `SpecHike.replay`. Omit `initial` if the test already has its data.
+
+```ruby
+require "spechike"
+
+scenario = SpecHike::Scenario.load("examples/oversell-scenario.json")
+abort "Unexpected invariant" unless scenario.invariant == "Nonnegative"
+
+stock = nil
+SpecHike.replay(scenario) do |r|
+  r.initial { |state| stock = state.fetch("stock") }
+  r.action(:Buy) { stock -= 1 }
+  r.observe(:stock) { stock }
+end
+```
+
+Replay validates all events and registrations before calling the setup
+block with a mutable copy of `scenario.initial`. It reads every observer
+before the first action, even when setup is omitted. A mismatch raises
+`SpecHike::StateMismatch` with step `0` and action `nil`. No action runs in
+that case. When TLC finds an initial violation, this check still runs and
+successful replay returns an empty event array.
+
+The scenario's values are frozen. Use `scenario.events` with `match_trace`
+to compare only the post-states and actions, or compare complete scenarios
+with `eq`. Replay checks the selected observations along one path. A match
+can reproduce a defect. The invariant name identifies the model failure
+and is never evaluated as Ruby.
+
 ## Stateful replay
 
 When each model action corresponds to one Ruby operation, use
@@ -114,8 +162,9 @@ end
 
 Before invoking any handler, replay checks every event for a matching action,
 compatible keywords and exactly the observed fields. Register at least one
-observer. An empty trace has no action to replay. Check an initial violation
-directly with `result.states.first`. Labels such as `Buy(1)` are literal
+observer. A plain trace needs at least one event. Use a
+[scenario](#scenario-fixtures) for an initial violation or to register
+setup with `initial`. Labels such as `Buy(1)` are literal
 action names. Keep the default context when you want a single parameterized
 handler.
 

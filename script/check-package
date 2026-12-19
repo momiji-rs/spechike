@@ -29,6 +29,15 @@ observed = SpecHike.replay(ARGV.fetch(0)) do |replay|
   replay.observe(:stock) { stock }
 end
 abort "Replay failed" unless observed == events && stock == -1
+
+scenario = SpecHike::Scenario.load(File.join(File.dirname(ARGV.fetch(0)), "oversell-scenario.json"))
+abort "Invalid scenario" unless scenario.invariant == "Nonnegative" && scenario.events == events
+observed = SpecHike.replay(scenario) do |replay|
+  replay.initial { |state| stock = state.fetch("stock") }
+  replay.action(:Buy) { stock -= 1 }
+  replay.observe(:stock) { stock }
+end
+abort "Scenario replay failed" unless observed == events && stock == -1
 RUBY
 "$cli" install
 "$cli" "$examples/Stock.tla" "$examples/safe.cfg" > result.json

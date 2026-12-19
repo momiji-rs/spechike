@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+* Capture a counterexample's invariant, initial observations and projected events with `Result#scenario`. Save it with `scenario.write(path)` and reload it with `SpecHike::Scenario.load(path)`.
+* Replay scenarios and JSON scenario files with optional `initial` setup. A starting mismatch stops replay at step zero. Initial-only violations are supported. Existing array traces keep their behavior.
+
 ## 0.3.0
 
 * Drive Ruby operations from projected events or a JSON fixture with `SpecHike.replay`. Register action handlers and state observers explicitly.
