@@ -43,9 +43,10 @@ module SpecHike
     def record(action, context: nil)
       raise ArgumentError, "Expected a context hash" unless context.nil? || context.is_a?(Hash)
 
-      values = @observers.transform_values(&:call)
-      values["context"] = context if context
-      event = Trace.event(action, **values)
+      event = context ? Trace.event(action, context: context) : Trace.event(action)
+      @observers.each do |field, reader|
+        event[field] = Trace.snapshot(reader.call, 1)
+      end
       events << event
       event
     end

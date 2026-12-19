@@ -63,6 +63,20 @@ class ReplayTest < Minitest::Test
     assert_equal "step 1 Buy stock expected 0, got 1", error.message
   end
 
+  def test_shared_nested_values_cannot_hide_a_mismatch
+    shared = { id: 1 }
+    error = assert_raises(SpecHike::StateMismatch) do
+      SpecHike.replay([{ action: "Read", first: [{ id: 2 }], second: 2 }]) do |r|
+        r.action(:Read) {}
+        r.observe(:first, set: true) { [shared] }
+        r.observe(:second) { shared[:id] = 2 }
+      end
+    end
+
+    assert_equal "first", error.field
+    assert_equal [{ "id" => 1 }], error.actual
+  end
+
   def test_context_is_an_input_snapshot
     fixture = [{ action: "Add", context: { items: [2] }, count: 2 }]
     count = nil

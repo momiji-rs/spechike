@@ -21,6 +21,19 @@ class RecorderTest < Minitest::Test
     assert_equal [2, 1], queue
   end
 
+  def test_snapshots_input_and_each_reader_before_the_next_read
+    buffer = [0]
+    recorder = SpecHike::Recorder.new do |r|
+      r.observe(:first) { buffer.replace([1]) }
+      r.observe(:second) { buffer.replace([2]) }
+    end
+
+    event = recorder.record("Read", context: { ids: buffer })
+    assert_equal [1], event.fetch("first")
+    assert_equal [2], event.fetch("second")
+    assert_equal [0], event.fetch("context").fetch("ids")
+  end
+
   def test_rejects_invalid_observers
     recorder = SpecHike::Recorder.new
     assert_raises(ArgumentError) { recorder.observe(:action) { "Buy" } }
