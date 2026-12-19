@@ -51,6 +51,30 @@ end
 
 `verify!` returns the result on success. It raises `SpecHike::Violation` on a counterexample. Inspect `error.result` for the trace. An initial violation has one state and zero steps. Context and state keys are strings.
 
+### Optional RSpec matchers (local prototype)
+
+From this checkout, run `bundle exec rspec spec/stock_spec.rb` after installing
+the test dependencies and TLC. See [the full example](spec/stock_spec.rb).
+Load the matchers explicitly in an RSpec project with `require "spechike/rspec"`.
+
+```ruby
+expect(guarded).to pass_verification
+expect(unguarded).to violate_invariant("Nonnegative")
+
+events = unguarded.steps.map do |step|
+  { action: step.name, stock: step.after.fetch("stock") }
+end
+expect(events).to match_trace([{ action: "Buy", stock: 0 }, { action: "Buy", stock: -1 }])
+```
+
+Use the same expected trace to check observations collected from Ruby without
+starting TLC. The comparison requires equal lengths, order, keys and values.
+It reports the first difference, for example `step 2 Buy stock expected -1, got 0`.
+Choose the fields explicitly, normalize identifiers and sort sets on both sides.
+When reading JSON, use string keys in your observations too. A trace only
+checks the recorded observations. For a violation at initialization the trace
+is empty, so inspect `result.states.first` separately.
+
 ## What the result means
 
 | Outcome | Ruby | CLI |
