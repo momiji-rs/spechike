@@ -14,8 +14,7 @@ module SpecHike
 
     def initialize(result)
       @result = result
-      path = result.steps.empty? ? "initial state" : result.steps.map(&:name).join(" -> ")
-      super("#{result.invariant} violated (#{path})")
+      super(result.violation_message)
     end
   end
 
@@ -23,6 +22,13 @@ module SpecHike
   Result = Data.define(:status, :distinct_states, :invariant, :states, :steps) do
     def passed? = status == :passed
     def violated? = status == :violated
+
+    def violated_invariants = Array(invariant)
+
+    def violation_message
+      path = steps.empty? ? "initial state" : steps.map(&:name).join(" -> ")
+      "#{invariant} violated (#{path})"
+    end
 
     def verify!
       raise Violation, self if violated?
@@ -54,6 +60,7 @@ module SpecHike
   end
 end
 
+require_relative "spechike/exhaustive"
 require_relative "spechike/trace"
 require_relative "spechike/scenario"
 require_relative "spechike/replay"

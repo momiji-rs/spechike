@@ -38,11 +38,11 @@ RSpec::Matchers.define :pass_verification do
 end
 
 RSpec::Matchers.define :violate_invariant do |name|
-  match { |result| result.violated? && result.invariant == name }
+  match { |result| result.violated? && result.violated_invariants.include?(name.to_s) }
 
   failure_message do |result|
     if result.violated?
-      "expected violation of #{name}, got #{result.invariant}"
+      "expected violation of #{name}, got #{result.violated_invariants.join(", ")}"
     else
       "expected #{name} to be violated, but verification passed"
     end

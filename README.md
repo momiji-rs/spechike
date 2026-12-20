@@ -5,14 +5,100 @@
 [![CI](https://github.com/momiji-rs/spechike/actions/workflows/ci.yml/badge.svg)](https://github.com/momiji-rs/spechike/actions/workflows/ci.yml)
 [![Gem Version](https://badge.fury.io/rb/spechike.svg)](https://rubygems.org/gems/spechike)
 
-Check a TLA+ model with TLC, then turn its counterexample into a Ruby regression test. SpecHike runs the Java checker in a separate process and returns states, actions and parameters as Ruby data.
+Check every input in a finite domain with Ruby, or explore a TLA+ state machine with TLC and replay its counterexamples in Ruby tests.
 
 ## Quick start
 
-Use Ruby 3.2 or later and Java 21. From a checkout of this repository, run
+Install the gem with `gem install spechike`. Ruby 3.2 or later is enough for
+exhaustive checks and fixture replay. Only the model checker requires Java.
+
+### Check finite inputs in Ruby
+
+A checkout subtracts the requested quantity from stock. Try all 30 combinations
+of stock and order size to see when the balance goes negative.
+
+```ruby
+require "spechike"
+
+result = SpecHike.exhaustive(stock: 0..5, order: 1..5) do |stock:, order:|
+  remaining = stock - order
+  { Nonnegative: remaining >= 0 }
+end
+
+p result.checked                              # 30
+p result.failed_cases                         # 15
+p result.counterexamples.fetch("Nonnegative") # {stock: 0, order: 1}
+```
+
+The first failure is an order for one unit with no stock. To test a fix,
+keep all 30 inputs and check the rejection path too.
+
+```ruby
+result = SpecHike.exhaustive(stock: 0..5, order: 1..5) do |stock:, order:|
+  remaining = order <= stock ? stock - order : stock
+  { Nonnegative: remaining >= 0, RejectedUnchanged: order <= stock || remaining == stock }
+end
+
+result.verify!
+```
+
+If a lower-level operation only receives approved orders, generate its
+domain from the available stock. This narrower check excludes rejection.
+
+```ruby
+result = SpecHike.exhaustive(stock: 0..5, order: ->(stock:) { 1..stock }) do |stock:, order:|
+  { Nonnegative: stock - order >= 0 }
+end
+
+result.verify!
+p result.checked # 15
+```
+
+The [refund example](examples/exhaustive.rb) checks four properties of two
+rounding rules. Run `ruby examples/exhaustive.rb` from this repository. For
+five balances of zero to two cents, it checks all 1,215 positive requests
+across the 243 ordered balance vectors. The original rule violates at least
+one property on 186 inputs. The bounded rule passes all 1,215.
+
+### Bounds and results
+
+- Supply domains as keyword arguments in traversal order. Each domain is an
+  array, a finite integer range or an enumerator. A proc receives all earlier
+  inputs as keywords and returns a domain. Empty branches are skipped. Repeated
+  values count as separate cases.
+- Input values can be strings, symbols, integers, floats, booleans, `nil` or
+  nested arrays and plain hashes of those values. Strings, containers and
+  hash default values are copied and frozen. Hash subclasses, default procs
+  and identity comparison are unsupported. Static enumerators are read once.
+  Use deterministic inputs and isolate writes and external effects between cases.
+- Return the same nonempty hash of named boolean checks on every call.
+  String and symbol names normalize to strings. Invalid verdicts raise
+  `ArgumentError`. Exceptions from the tested code propagate.
+- `limit:` defaults to 10,000. It caps the number of combinations at each
+  depth, including partial inputs used to generate later domains. For example,
+  two domains of size 100 reach 100 partial inputs and 10,000 complete cases.
+  A run with no complete cases or a limit overrun raises `SpecHike::Error`.
+  Earlier calls may already have run. The limit cannot interrupt a blocking
+  generator or application call.
+- `checked` counts complete cases. `failed_cases` counts each failing case once.
+  `violations` maps each failed invariant to its count. `counterexamples`
+  holds the first failing keyword arguments per invariant in traversal order.
+  Pass them to the same operation with `**inputs` to reproduce a failure.
+  Diagnostics omit large inputs by node count and scalar byte size. The full
+  input stays available in `counterexamples`.
+- Use `passed?`, `violated?` or `verify!`. On failure, `verify!` raises
+  `SpecHike::Violation` with the result in `error.result`. The RSpec matchers
+  [`pass_verification` and `violate_invariant`](spec/exhaustive_spec.rb) also
+  work with these results.
+
+A passing run covers the supplied inputs and checks. It makes no claim about
+larger inputs, other initial states or different scheduling orders.
+
+### Explore a TLA+ model
+
+With Java 21 installed, run these commands from a checkout of this repository.
 
 ```sh
-gem install spechike
 spechike install
 spechike examples/Stock.tla examples/safe.cfg
 spechike examples/Stock.tla examples/unsafe.cfg
@@ -245,7 +331,7 @@ length, keys and values. It reports the first difference, for example
 explicitly and choose which fields to check. A fixture only covers those
 observations along one path.
 
-## What the result means
+## TLC results
 
 | Outcome | Ruby | CLI |
 | --- | --- | --- |
@@ -255,7 +341,7 @@ observations along one path.
 
 TLC explores the model under the bounds and assumptions in your configuration. Call `result.verify!` to raise `SpecHike::Violation` on a counterexample and inspect `error.result` for the trace. A passing check cannot prove an arbitrary Ruby implementation correct. The [replay example](examples/replay.rb) compares a separate Ruby implementation to the trace.
 
-The [refund example](examples/Refund.tla) checks five ordered balances of zero to two cents and all legal requests. That gives 1,458 inputs. The [original rule](examples/original.cfg) can round two half-cent shares up and allocate two cents for a one-cent request. The [bounded rule](examples/bounded.cfg) reserves enough capacity for later shares and passes all 8,748 reachable states. Both models start with known balances.
+The [refund example](examples/Refund.tla) checks five ordered balances of zero to two cents and all legal requests, including zero. The extra 243 zero requests bring the total to 1,458 inputs. The [original rule](examples/original.cfg) can round two half-cent shares up and allocate two cents for a one-cent request. The [bounded rule](examples/bounded.cfg) reserves enough capacity for later shares and passes all 8,748 reachable states. Both models start with known balances.
 
 ## Runtime
 
