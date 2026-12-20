@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+* Check finite Ruby inputs without Java using `SpecHike.exhaustive`. Generate dependent domains in declaration order and check multiple named properties per case.
+* Inspect violation counts and the first failing inputs for each property. Empty runs and limit overruns raise errors.
+* Use `verify!`, `pass_verification` and `violate_invariant` with exhaustive results.
+
 ## 0.4.0
 
 * Capture a counterexample's invariant, initial observations and projected events with `Result#scenario`. Save it with `scenario.write(path)` and reload it with `SpecHike::Scenario.load(path)`.

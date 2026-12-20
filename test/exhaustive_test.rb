@@ -1,0 +1,140 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class ExhaustiveTest < Minitest::Test
+  def test_checks_the_cartesian_product_in_declared_order
+    visited = []
+    result = SpecHike.exhaustive(size: 1...3, color: [:red, :blue].each, limit: 4) do |size:, color:|
+      visited << [size, color]
+      { positive: size.positive? }
+    end
+
+    assert_equal [[1, :red], [1, :blue], [2, :red], [2, :blue]], visited
+    assert_equal 4, result.checked
+    assert_equal 0, result.failed_cases
+    assert_empty result.violations
+    assert_empty result.counterexamples
+    assert result.passed?
+    refute result.violated?
+    assert_same result, result.verify!
+  end
+
+  def test_dependent_domains_allow_empty_branches_and_use_all_earlier_inputs
+    seen = []
+    charges = ->(price:, units:) { 1..(price * units) }
+    result = SpecHike.exhaustive(price: 0..1, units: [1, 2], charge: charges) do |price:, units:, charge:|
+      seen << [price, units, charge]
+      { covered: charge <= price * units }
+    end
+
+    assert_equal [[1, 1, 1], [1, 2, 1], [1, 2, 2]], seen
+    assert_equal 3, result.checked
+    assert result.passed?
+  end
+
+  def test_counts_failing_cases_once_and_retains_each_first_witness
+    properties = lambda do |x:|
+      { positive: x.positive?, "Odd" => x.odd? }
+    end
+    result = SpecHike.exhaustive(x: -1..2, &properties)
+
+    assert result.violated?
+    assert_equal 4, result.checked
+    assert_equal 3, result.failed_cases
+    assert_equal({ "positive" => 2, "Odd" => 2 }, result.violations)
+    assert_equal({ "positive" => { x: -1 }, "Odd" => { x: 0 } }, result.counterexamples)
+    refute properties.call(**result.counterexamples.fetch("Odd")).fetch("Odd")
+    error = assert_raises(SpecHike::Violation) { result.verify! }
+    assert_same result, error.result
+    assert_includes error.message, "positive violated"
+    assert_includes error.message, "x"
+    assert_includes error.message, "-1"
+    assert_includes error.message, "3/4 cases failed"
+  end
+
+  def test_snapshots_reused_values_when_yielded_and_keeps_originals_mutable
+    buffer = { tags: [+"one"] }
+    inputs = Enumerator.new do |out|
+      out << buffer
+      buffer[:tags].first.replace("two")
+      out << buffer
+    end
+    seen = []
+    result = SpecHike.exhaustive(row: inputs) do |row:|
+      seen << row.fetch(:tags).first
+      { empty: row.fetch(:tags).empty? }
+    end
+    buffer[:tags].clear
+    assert_equal %w[one two], seen
+    example = result.counterexamples.fetch("empty")
+    assert_equal ["one"], example[:row][:tags]
+    assert_raises(FrozenError) { example[:row][:tags].first.clear }
+    assert_raises(FrozenError) { example.clear }
+    assert_raises(FrozenError) { result.violations.clear }
+    assert_raises(FrozenError) { result.counterexamples.clear }
+  end
+
+  def test_keeps_duplicates_and_falsy_values_as_inputs
+    result = SpecHike.exhaustive(flag: [nil, false, true, true]) do |flag:|
+      { set: !flag.nil?, enabled: flag == true }
+    end
+    assert_equal 4, result.checked
+    assert_equal 2, result.failed_cases
+    assert_equal({ "set" => 1, "enabled" => 2 }, result.violations)
+    assert_equal({ flag: nil }, result.counterexamples.fetch("enabled"))
+  end
+
+  def test_rejects_empty_runs_and_invalid_domains
+    assert_raises(ArgumentError) { SpecHike.exhaustive(x: [0]) }
+    assert_raises(ArgumentError) { SpecHike.exhaustive { flunk } }
+    assert_raises(ArgumentError) { SpecHike.exhaustive("x" => [0]) { flunk } }
+    assert_raises(SpecHike::Error) { SpecHike.exhaustive(x: []) { flunk } }
+    assert_raises(SpecHike::Error) { SpecHike.exhaustive(x: [0], y: ->(x:) { 1..x }) { flunk } }
+    cycle = []
+    cycle << cycle
+    [nil, "all", (0..), (..1), ("a".."z"), [Object.new], cycle].each do |domain|
+      assert_raises(ArgumentError) { SpecHike.exhaustive(x: domain) { flunk } }
+    end
+  end
+
+  def test_limit_counts_prefixes_and_never_reports_a_partial_pass
+    [0, -1, nil, 2.5].each do |limit|
+      assert_raises(ArgumentError) { SpecHike.exhaustive(x: [0], limit: limit) { flunk } }
+    end
+    assert_raises(SpecHike::Error) { SpecHike.exhaustive(x: 1..10_001) { flunk } }
+    infinite = Enumerator.new { |out| loop { out << 1 } }
+    assert_raises(SpecHike::Error) { SpecHike.exhaustive(x: infinite, limit: 3) { flunk } }
+    seen = []
+    error = assert_raises(SpecHike::Error) do
+      SpecHike.exhaustive(x: 1..2, y: 1..2, limit: 3) do |x:, y:|
+        seen << [x, y]
+        { ok: true }
+      end
+    end
+    assert_includes error.message, "limit 3 exceeded at y"
+    assert_equal [[1, 1], [1, 2]], seen
+    assert_raises(SpecHike::Error) do
+      SpecHike.exhaustive(x: [1, 2], y: [1, 2], z: ->(**) { [] }, limit: 3) { flunk }
+    end
+  end
+
+  def test_rejects_vacuous_and_inconsistent_verdicts
+    [nil, true, {}, { valid: 1 }, { valid: nil }, { "" => true }, { 2 => false },
+     { valid: true, "valid" => false }].each do |verdict|
+      assert_raises(ArgumentError) { SpecHike.exhaustive(x: [0]) { verdict } }
+    end
+    assert_raises(ArgumentError) do
+      SpecHike.exhaustive(x: [0, 1]) { |x:| x.zero? ? { valid: true } : { other: true } }
+    end
+    result = SpecHike.exhaustive(x: 0..1) do |x:|
+      x.zero? ? { a: true, b: true } : { "b" => true, "a" => true }
+    end
+    assert result.passed?
+  end
+
+  def test_application_errors_propagate
+    error = assert_raises(IOError) { SpecHike.exhaustive(x: [1]) { raise IOError, "unavailable" } }
+    assert_equal "unavailable", error.message
+  end
+end
