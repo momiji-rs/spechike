@@ -84,6 +84,8 @@ one property on 186 inputs. The bounded rule passes all 1,215.
   `violations` maps each failed invariant to its count. `counterexamples`
   holds the first failing keyword arguments per invariant in traversal order.
   Pass them to the same operation with `**inputs` to reproduce a failure.
+  Diagnostics omit large trees to avoid expanding shared subtrees. The full
+  input stays available in `counterexamples`.
 - Use `passed?`, `violated?` or `verify!`. On failure, `verify!` raises
   `SpecHike::Violation` with the result in `error.result`. The RSpec matchers
   [`pass_verification` and `violate_invariant`](spec/exhaustive_spec.rb) also

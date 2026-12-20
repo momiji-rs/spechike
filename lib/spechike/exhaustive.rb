@@ -14,11 +14,30 @@ module SpecHike
 
     def violation_message
       name, inputs = counterexamples.first
-      "#{name} violated for #{inputs.inspect} (#{failed_cases}/#{checked} cases failed)"
+      "#{name} violated for #{Exhaustive.describe(inputs)} (#{failed_cases}/#{checked} cases failed)"
     end
   end
 
   class Exhaustive
+    def self.describe(inputs)
+      budget = 100
+      scan = proc do |value|
+        budget -= 1
+        return "(large input)" if budget.negative?
+
+        case value
+        when Array then value.each(&scan)
+        when Hash
+          value.each_pair do |key, item|
+            scan.call(key)
+            scan.call(item)
+          end
+        end
+      end
+      scan.call(inputs)
+      inputs.inspect
+    end
+
     def initialize(domains, limit, &check)
       raise ArgumentError, "Provide a block returning named invariants" unless check
       raise ArgumentError, "Provide at least one input domain" if domains.empty?
@@ -66,19 +85,27 @@ module SpecHike
       end
     end
 
-    def snapshot(value, depth = 0)
+    def snapshot(value, depth = 0, copies = [])
       raise ArgumentError, "Input nesting exceeds 100 levels" if depth > 100
 
+      # Enumerator yields may reuse buffers. Share copies only within this yield and depth.
+      cache = copies[depth] ||= {}.compare_by_identity
+      return cache[value] if cache.key?(value)
+
+      cache[value] = copy_value(value, depth + 1, copies)
+    end
+
+    def copy_value(value, depth, copies)
       case value
       when Hash
         unless value.instance_of?(Hash) && !value.default_proc && !value.compare_by_identity?
           raise ArgumentError, "Expected a plain hash without a default proc or identity comparison"
         end
 
-        copy = Hash.new(snapshot(value.default, depth + 1))
-        value.each_pair { |key, item| copy[snapshot(key, depth + 1)] = snapshot(item, depth + 1) }
+        copy = Hash.new(snapshot(value.default, depth, copies))
+        value.each_pair { |key, item| copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies) }
         copy.freeze
-      when Array then value.map { |v| snapshot(v, depth + 1) }.freeze
+      when Array then value.map { |v| snapshot(v, depth, copies) }.freeze
       when String then value.dup.freeze
       when Symbol, Integer, Float, TrueClass, FalseClass, NilClass then value
       else raise ArgumentError, "Unsupported input value #{value.class}"
@@ -104,14 +131,14 @@ module SpecHike
     def evaluate(inputs)
       checks = @check.call(**inputs)
       unless checks.is_a?(Hash) && !checks.empty?
-        raise ArgumentError, "Return a nonempty hash of named invariants for #{inputs.inspect}"
+        raise ArgumentError, "Return a nonempty hash of named invariants for #{Exhaustive.describe(inputs)}"
       end
 
       validate_names(checks.keys, inputs)
       failed = false
       checks.each do |key, passed|
         next if passed.equal?(true)
-        raise ArgumentError, "#{key} must return true or false for #{inputs.inspect}" unless passed.equal?(false)
+        raise ArgumentError, "#{key} must return true or false for #{Exhaustive.describe(inputs)}" unless passed.equal?(false)
 
         failed = true
         @violations[key.to_s] += 1
@@ -130,7 +157,7 @@ module SpecHike
       names.sort!
       @names ||= names
       unless names.uniq == names && names == @names
-        raise ArgumentError, "Expected the same distinct invariants #{@names.inspect} for #{inputs.inspect}"
+        raise ArgumentError, "Expected the same distinct invariants #{@names.inspect} for #{Exhaustive.describe(inputs)}"
       end
     end
   end

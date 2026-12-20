@@ -75,6 +75,45 @@ class ExhaustiveTest < Minitest::Test
     assert_raises(FrozenError) { result.counterexamples.clear }
   end
 
+  def test_snapshots_shared_subtrees_once_per_depth_and_yield
+    leaf = { tags: [+"old"] }
+    tree = leaf
+    12.times { tree = [tree, tree] }
+    inputs = Enumerator.new do |out|
+      out << tree
+      leaf[:tags].first.replace("new")
+      out << tree
+    end
+    seen = []
+    SpecHike.exhaustive(tree: inputs) do |tree:|
+      12.times do
+        assert_same tree.first, tree.last
+        tree = tree.first
+      end
+      seen << tree[:tags].first
+      { ok: true }
+    end
+    assert_equal %w[old new], seen
+  end
+
+  def test_reusing_a_shallow_copy_cannot_bypass_the_depth_limit
+    shared = [[0]]
+    nested = shared
+    99.times { nested = [nested] }
+    assert_raises(ArgumentError) { SpecHike.exhaustive(x: [[shared, nested]]) { flunk } }
+  end
+
+  def test_large_witness_diagnostics_are_bounded
+    tree = []
+    12.times { tree = [tree, tree] }
+    result = SpecHike.exhaustive(tree: [tree], limit: 1) { { ok: false } }
+    error = assert_raises(SpecHike::Violation) { result.verify! }
+    assert_operator error.message.size, :<, 200
+    assert_equal 2, result.counterexamples["ok"][:tree].size
+    error = assert_raises(ArgumentError) { SpecHike.exhaustive(tree: [tree]) { nil } }
+    assert_operator error.message.size, :<, 200
+  end
+
   def test_missing_keys_use_the_original_hash_default
     counts = Hash.new(0)
     counts[:present] = 3
