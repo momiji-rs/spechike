@@ -20,12 +20,16 @@ module SpecHike
 
   class Exhaustive
     def self.describe(inputs)
-      budget = 100
+      nodes = 100
+      bytes = 512
       scan = proc do |value|
-        budget -= 1
-        return "(large input)" if budget.negative?
+        nodes -= 1
+        return "(large input)" if nodes.negative?
 
         case value
+        when String then bytes -= value.bytesize
+        when Symbol then bytes -= value.name.bytesize
+        when Integer then bytes -= value.size
         when Array then value.each(&scan)
         when Hash
           value.each_pair do |key, item|
@@ -33,6 +37,7 @@ module SpecHike
             scan.call(item)
           end
         end
+        return "(large input)" if bytes.negative?
       end
       scan.call(inputs)
       inputs.inspect

@@ -114,6 +114,16 @@ class ExhaustiveTest < Minitest::Test
     assert_operator error.message.size, :<, 200
   end
 
+  def test_diagnostics_budget_scalar_bytes_across_the_input
+    inputs = ["x" * 20_000, ("x" * 20_000).to_sym, 1 << 20_000, ["y" * 300, "z" * 300]]
+    inputs.each do |input|
+      result = SpecHike.exhaustive(item: [input]) { { ok: false } }
+      error = assert_raises(SpecHike::Violation) { result.verify! }
+      assert_operator error.message.bytesize, :<, 200
+      assert_equal input, result.counterexamples.fetch("ok")[:item]
+    end
+  end
+
   def test_missing_keys_use_the_original_hash_default
     counts = Hash.new(0)
     counts[:present] = 3
