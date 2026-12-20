@@ -210,6 +210,19 @@ class ExhaustiveTest < Minitest::Test
     assert result.passed?
   end
 
+  def test_retained_invariant_names_are_independent_of_mutable_keys
+    name = +"First"
+    checks = {}.compare_by_identity
+    checks[name] = true
+    error = assert_raises(ArgumentError) do
+      SpecHike.exhaustive(x: 1..2) do |x:|
+        name.replace("Second") if x == 2
+        checks
+      end
+    end
+    assert_includes error.message, "First"
+  end
+
   def test_application_errors_propagate
     error = assert_raises(IOError) { SpecHike.exhaustive(x: [1]) { raise IOError, "unavailable" } }
     assert_equal "unavailable", error.message

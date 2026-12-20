@@ -160,7 +160,7 @@ module SpecHike
         key.to_s
       end
       names.sort!
-      @names ||= names
+      @names ||= names.map { |name| name.dup.freeze }
       unless names.uniq == names && names == @names
         raise ArgumentError, "Expected the same distinct invariants #{@names.inspect} for #{Exhaustive.describe(inputs)}"
       end
