@@ -67,9 +67,10 @@ one property on 186 inputs. The bounded rule passes all 1,215.
   inputs as keywords and returns a domain. Empty branches are skipped. Repeated
   values count as separate cases.
 - Input values can be strings, symbols, integers, floats, booleans, `nil` or
-  nested arrays and hashes of those values. Strings and containers are copied
-  and frozen. Static enumerators are read once. Use deterministic inputs and
-  isolate database writes and external effects between cases.
+  nested arrays and plain hashes of those values. Strings, containers and
+  hash default values are copied and frozen. Hash subclasses, default procs
+  and identity comparison are unsupported. Static enumerators are read once.
+  Use deterministic inputs and isolate writes and external effects between cases.
 - Return the same nonempty hash of named boolean checks on every call.
   String and symbol names normalize to strings. Invalid verdicts raise
   `ArgumentError`. Exceptions from the tested code propagate.

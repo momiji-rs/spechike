@@ -75,6 +75,34 @@ class ExhaustiveTest < Minitest::Test
     assert_raises(FrozenError) { result.counterexamples.clear }
   end
 
+  def test_missing_keys_use_the_original_hash_default
+    counts = Hash.new(0)
+    counts[:present] = 3
+    result = SpecHike.exhaustive(counts: [counts]) do |counts:|
+      { Nonzero: counts[:missing] != 0, Present: counts[:present] == 3 }
+    end
+
+    assert_equal({ "Nonzero" => 1 }, result.violations)
+    assert_equal 0, result.counterexamples.fetch("Nonzero").fetch(:counts)[:other]
+  end
+
+  def test_snapshots_mutable_defaults_without_freezing_the_source
+    defaults = { tags: [+"new"] }
+    result = SpecHike.exhaustive(row: [Hash.new(defaults)]) { { ok: false } }
+    defaults[:tags].first.clear
+    copy = result.counterexamples.fetch("ok").fetch(:row)
+    assert_equal ["new"], copy[:missing][:tags]
+    assert_raises(FrozenError) { copy[:missing][:tags].first.clear }
+  end
+
+  def test_rejects_hash_behavior_that_cannot_be_copied
+    cyclic = {}
+    cyclic.default = cyclic
+    [Hash.new { flunk }, {}.compare_by_identity, Class.new(Hash).new, cyclic].each do |hash|
+      assert_raises(ArgumentError) { SpecHike.exhaustive(row: [hash]) { flunk } }
+    end
+  end
+
   def test_keeps_duplicates_and_falsy_values_as_inputs
     result = SpecHike.exhaustive(flag: [nil, false, true, true]) do |flag:|
       { set: !flag.nil?, enabled: flag == true }

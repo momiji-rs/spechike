@@ -71,7 +71,13 @@ module SpecHike
 
       case value
       when Hash
-        value.to_h { |k, v| [snapshot(k, depth + 1), snapshot(v, depth + 1)] }.freeze
+        unless value.instance_of?(Hash) && !value.default_proc && !value.compare_by_identity?
+          raise ArgumentError, "Expected a plain hash without a default proc or identity comparison"
+        end
+
+        copy = Hash.new(snapshot(value.default, depth + 1))
+        value.each_pair { |key, item| copy[snapshot(key, depth + 1)] = snapshot(item, depth + 1) }
+        copy.freeze
       when Array then value.map { |v| snapshot(v, depth + 1) }.freeze
       when String then value.dup.freeze
       when Symbol, Integer, Float, TrueClass, FalseClass, NilClass then value
