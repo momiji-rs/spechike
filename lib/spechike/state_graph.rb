@@ -58,5 +58,14 @@ module SpecHike
       existing
     end
     private_class_method :register
+
+    private
+
+    def marshal_dump = deconstruct_keys(nil)
+
+    def marshal_load(fields)
+      initialize(**fields)
+      Ractor.make_shareable(self)
+    end
   end
 end

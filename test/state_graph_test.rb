@@ -151,6 +151,31 @@ class StateGraphTest < Minitest::Test
     assert_raises(FrozenError) { buy.name.clear }
   end
 
+  def test_standalone_graph_stays_immutable_as_a_hash_key_after_marshal
+    original = Stock.check(guard: true, graph: true).graph
+    copy = Marshal.load(Marshal.dump(original))
+    index = { copy => :found }
+    assert_raises(FrozenError) { copy.initial_states.clear }
+    assert_raises(FrozenError) { copy.states.clear }
+    assert_raises(FrozenError) { copy.transitions.clear }
+    assert_raises(FrozenError) { copy.states.first.fetch("orders") << 3 }
+    assert_equal :found, index[original]
+  end
+
+  def test_captured_result_equality_includes_transitions
+    first = SpecHike::Result.passed(1, graph: graph(edges: [[0, :Stay, 1, 0]]))
+    second = SpecHike::Result.passed(1, graph: graph(edges: [[0, :Stay, 2, 0]]))
+    copy = Marshal.load(Marshal.dump(first))
+    assert_equal first.to_h, second.to_h
+    refute_equal first, second
+    refute first.eql?(second)
+    assert_equal first, copy
+    assert_equal first.hash, copy.hash
+    index = { first => :first, second => :second }
+    assert_equal :first, index[copy]
+    assert_equal :second, index[second]
+  end
+
   def test_result_with_preserves_graph_without_adding_it_to_serialized_fields
     result = Stock.check(guard: true, graph: true)
     copy = result.with(status: :passed)

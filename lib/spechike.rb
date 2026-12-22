@@ -29,7 +29,7 @@ module SpecHike
     def graph
       raise Error, "A violation stops exploration before the graph is complete" if violated?
 
-      @graph || raise(Error, "Run verification with graph: true to capture the state graph")
+      @captured_graph || raise(Error, "Run verification with graph: true to capture the state graph")
     end
 
     def passed? = status == :passed
@@ -70,25 +70,33 @@ module SpecHike
   # Keep the native Data marshal format for results without a graph.
   class CapturedResult < Result
     def initialize(graph:, **fields)
-      @graph = graph
+      @captured_graph = graph
       super(**fields)
     end
+
+    def ==(other) = super && @captured_graph == other.captured_graph
+    def eql?(other) = super && @captured_graph.eql?(other.captured_graph)
+    def hash = [super, @captured_graph].hash
 
     def with(**changes)
       return self if changes.empty?
 
-      self.class.new(**deconstruct_keys(nil), graph: @graph, **changes)
+      self.class.new(**deconstruct_keys(nil), graph: @captured_graph, **changes)
     end
+
+    protected
+
+    attr_reader :captured_graph
 
     private
 
     def marshal_dump
-      [deconstruct_keys(nil), @graph]
+      [deconstruct_keys(nil), @captured_graph]
     end
 
     def marshal_load(data)
       fields, graph = data
-      initialize(**fields, graph: Ractor.make_shareable(graph))
+      initialize(**fields, graph: graph)
     end
   end
   private_constant :CapturedResult
