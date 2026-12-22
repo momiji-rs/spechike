@@ -40,7 +40,7 @@ public class GraphWriter extends StateWriter {
 
     @Override
     public synchronized void writeState(TLCState state) {
-        writer.println("[" + json(new RecordValue(state)) + "]");
+        writer.println("[" + state.fingerPrint() + "," + json(new RecordValue(state)) + "]");
         rows++;
     }
 
@@ -51,8 +51,8 @@ public class GraphWriter extends StateWriter {
 
     @Override
     public synchronized void writeState(TLCState from, TLCState to, short flags, Action action) {
-        writer.println("[" + json(new RecordValue(from)) + "," + json(new RecordValue(action))
-                + "," + json(new RecordValue(to)) + "]");
+        writer.println("[" + from.fingerPrint() + "," + json(new RecordValue(action))
+                + "," + to.fingerPrint() + "," + json(new RecordValue(to)) + "]");
         rows++;
     }
 

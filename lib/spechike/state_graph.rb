@@ -21,17 +21,16 @@ module SpecHike
         raise Error, "Unexpected data after TLC graph" if complete
 
         case JSON.parse(line, freeze: true)
-        in [Hash => state]
-          initial.add(state)
-          states[state] = state
-        in [Hash => from, Hash => action, Hash => to]
+        in [Integer => id, Hash => state]
+          initial.add(register(states, id, state))
+        in [Integer => from, Hash => action, Integer => id, Hash => state]
           name = action["name"]
           raise Error, "Invalid TLC action name" unless name.is_a?(String) && !name.strip.empty?
 
           context = action.fetch("context", {})
           raise Error, "Invalid TLC action context" unless context.is_a?(Hash)
 
-          edges.add(Step.new(name, context.freeze, states.fetch(from), states[to] ||= to))
+          edges.add(Step.new(name, context.freeze, states.fetch(from), register(states, id, state)))
         in ^index
           complete = true
         else
@@ -42,9 +41,22 @@ module SpecHike
         raise Error, "Incomplete TLC graph"
       end
 
-      new(initial, states.keys.to_set, edges)
+      values = states.values.to_set
+      if values.size != states.size
+        raise Error, "Ambiguous graph: distinct TLC states share a JSON representation"
+      end
+
+      new(initial, values, edges)
     rescue JSON::ParserError, KeyError, SystemCallError => e
       raise Error, "Cannot read TLC graph (#{e.message})"
     end
+
+    def self.register(states, id, state)
+      existing = states[id] ||= state
+      raise Error, "Inconsistent TLC state for fingerprint #{id}" unless existing.eql?(state)
+
+      existing
+    end
+    private_class_method :register
   end
 end

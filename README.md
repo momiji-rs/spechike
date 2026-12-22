@@ -208,8 +208,11 @@ destination it shows the action, parameters, source and both targets.
   order and identical repeats do not affect equality.
 * Match names, context keys and values exactly. TLC uses its JSON
   representation, including arrays for sets and sequences. Array order
-  matters. Use compatible representations on both sides. Equality covers
-  these observable values within the selected finite models and bounds.
+  matters. SpecHike validates the state count using TLC fingerprints. If
+  distinct states have the same JSON representation, graph capture raises
+  an error to prevent a false match. Use compatible representations on
+  both sides. Equality covers these observable values within the selected
+  finite models and bounds.
 * TLC graph capture rejects `VIEW` and `SYMMETRY` because they can merge
   distinct states. Remove those options before comparing full graphs.
   State constraints still apply. If they exclude every initial state, the

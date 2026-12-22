@@ -148,9 +148,9 @@ class StateGraphTest < Minitest::Test
         echo 'Model checking completed. No error has been found.'
         echo '3 states generated, 3 distinct states found, 0 states left on queue.'
         cat > graph.ndjson <<'GRAPH'
-        [{"n":0}]
-        [{"n":0},{"name":"Move"},{"n":1}]
-        [{"n":1},{"name":"Move"},{"n":2}]
+        [10,{"n":0}]
+        [10,{"name":"Move"},11,{"n":1}]
+        [11,{"name":"Move"},12,{"n":2}]
         3
         GRAPH
       SH
@@ -207,6 +207,24 @@ class StateGraphTest < Minitest::Test
     end
   end
 
+  def test_tlc_distinguishes_ambiguous_json_from_an_incomplete_stream
+    Dir.mktmpdir do |dir|
+      model = File.join(dir, "Ambiguous.tla")
+      config = File.join(dir, "ambiguous.cfg")
+      File.write(model, <<~'TLA')
+        ---- MODULE Ambiguous ----
+        VARIABLE n
+        Init == n = {1, 2} \/ n = <<1, 2>>
+        Next == UNCHANGED n
+        ====
+      TLA
+      File.write(config, "INIT Init\nNEXT Next\n")
+      assert_equal 2, SpecHike.check(model, config: config).distinct_states
+      error = assert_raises(SpecHike::Error) { SpecHike.check(model, config: config, graph: true) }
+      assert_match(/distinct TLC states share a JSON representation/, error.message)
+    end
+  end
+
   def test_requires_opt_in_and_a_completed_search
     assert_match(/graph: true/, assert_raises(SpecHike::Error) { Stock.check(guard: true).graph }.message)
     violation = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg", graph: true)
@@ -221,11 +239,11 @@ class StateGraphTest < Minitest::Test
       path = File.join(dir, "graph.ndjson")
       File.write(path, "")
       assert_raises(SpecHike::Error) { SpecHike::StateGraph.read_tlc(path, 0) }
-      start = '[{"n":0}]'
-      edge = '[{"n":0},{"name":"Stay"},{"n":0}]'
+      start = '[10,{"n":0}]'
+      edge = '[10,{"name":"Stay"},10,{"n":0}]'
       [[start], [start, edge, 3], [start, 1, edge], [start, "{", 2], [start, "null", 2],
        [edge, 1], [start, edge.sub("Stay", ""), 2], [start, edge.sub('{"name"', '{"context":1,"name"'), 2],
-       [start, '[{"n":1}]', 2]].each do |lines|
+       [start, '[11,{"n":1}]', 2], [start, '[10,{"n":1}]', 2]].each do |lines|
         File.write(path, lines.join("\n"))
         assert_raises(SpecHike::Error, lines.inspect) { SpecHike::StateGraph.read_tlc(path, 1) }
       end
