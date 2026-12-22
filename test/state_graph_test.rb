@@ -103,6 +103,56 @@ class StateGraphTest < Minitest::Test
     end
   end
 
+  def test_liveness_stutters_do_not_create_initial_states_or_hide_explicit_loops
+    Dir.mktmpdir do |dir|
+      FileUtils.cp("examples/Stock.tla", dir)
+      model = File.join(dir, "StableStock.tla")
+      config = File.join(dir, "stable.cfg")
+      File.write(model, <<~TLA)
+        ---- MODULE StableStock ----
+        EXTENDS Stock
+        Stable == <>[]Nonnegative
+        ====
+      TLA
+      File.write(config, File.read("examples/safe.cfg") + "PROPERTY Stable\n")
+      graph = SpecHike.check(model, config: config, graph: true).graph
+      assert_equal Set[{ "stock" => 1, "orders" => [] }], graph.initial_states
+      assert_equal Stock.check(guard: true, graph: true).graph, graph
+    end
+  end
+
+  def test_result_with_preserves_graph_without_adding_it_to_serialized_fields
+    result = Stock.check(guard: true, graph: true)
+    copy = result.with(status: :passed)
+    assert_same result.graph, copy.graph
+    assert_equal result.to_h, copy.to_h
+    refute_includes copy.to_h, :graph
+    assert_same result, result.with
+    assert_raises(SpecHike::Error) { Stock.check(guard: true).with(status: :passed).graph }
+  end
+
+  def test_tlc_graph_uses_final_statistics_after_progress_reports
+    Dir.mktmpdir do |dir|
+      java = File.join(dir, "java")
+      File.write(java, <<~SH)
+        #!/bin/sh
+        echo 'Progress(1) at 2026-01-01 12:00:00: 2 states generated, 2 distinct states found, 1 states left on queue.'
+        echo 'Model checking completed. No error has been found.'
+        echo '3 states generated, 3 distinct states found, 0 states left on queue.'
+        cat > graph.ndjson <<'GRAPH'
+        [{"n":0}]
+        [{"n":0},{"name":"Move"},{"n":1}]
+        [{"n":1},{"name":"Move"},{"n":2}]
+        3
+        GRAPH
+      SH
+      File.chmod(0o700, java)
+      result = SpecHike.check("examples/Stock.tla", config: "examples/safe.cfg", java: java, graph: true)
+      assert_equal 3, result.distinct_states
+      assert_equal 3, result.graph.states.size
+    end
+  end
+
   def test_requires_opt_in_and_a_completed_search
     assert_match(/graph: true/, assert_raises(SpecHike::Error) { Stock.check(guard: true).graph }.message)
     violation = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg", graph: true)

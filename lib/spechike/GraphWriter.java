@@ -39,6 +39,11 @@ public class GraphWriter extends StateWriter {
     }
 
     @Override
+    public void writeState(TLCState from, TLCState to, short flags, Visualization visualization) {
+        // TLC's synthetic liveness stutters are not initial states. Explicit loops carry an Action.
+    }
+
+    @Override
     public synchronized void writeState(TLCState from, TLCState to, short flags, Action action) {
         writer.println("[" + json(new RecordValue(from)) + "," + json(new RecordValue(action))
                 + "," + json(new RecordValue(to)) + "]");

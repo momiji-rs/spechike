@@ -51,7 +51,7 @@ module SpecHike
     end
 
     def parse(status, log, dir)
-      count = log[/([\d,]+) distinct states found/, 1]&.delete(",")&.to_i
+      count = log.scan(/\b[\d,]+(?= distinct states found)/).last&.delete(",")&.to_i
       if status == 0 && count && log.include?("Model checking completed. No error has been found.")
         graph = StateGraph.read_tlc(File.join(dir, "graph.ndjson"), count) if @graph
         return Result.passed(count, graph: graph)

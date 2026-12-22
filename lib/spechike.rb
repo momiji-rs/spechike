@@ -25,6 +25,12 @@ module SpecHike
       super(**fields)
     end
 
+    def with(**changes)
+      return self if changes.empty?
+
+      super(graph: @graph, **changes)
+    end
+
     def self.passed(count, graph: nil)
       new(status: :passed, distinct_states: count, invariant: nil, states: [], steps: [], graph: graph)
     end
