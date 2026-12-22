@@ -70,6 +70,8 @@ module SpecHike
   # Keep the native Data marshal format for results without a graph.
   class CapturedResult < Result
     def initialize(graph:, **fields)
+      raise ArgumentError, "Expected a SpecHike state graph" unless graph.is_a?(StateGraph)
+
       @captured_graph = graph
       super(**fields)
     end
@@ -80,6 +82,7 @@ module SpecHike
 
     def with(**changes)
       return self if changes.empty?
+      raise ArgumentError, "unknown keyword: :graph" if changes.key?(:graph)
 
       self.class.new(**deconstruct_keys(nil), graph: @captured_graph, **changes)
     end

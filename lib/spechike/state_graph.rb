@@ -5,7 +5,8 @@ require "set"
 module SpecHike
   StateGraph = Data.define(:initial_states, :states, :transitions) do
     def initialize(initial_states:, states:, transitions:)
-      super(initial_states: initial_states.freeze, states: states.freeze, transitions: transitions.freeze)
+      super
+      Ractor.make_shareable(self)
     end
 
     def inspect
@@ -63,9 +64,6 @@ module SpecHike
 
     def marshal_dump = deconstruct_keys(nil)
 
-    def marshal_load(fields)
-      initialize(**fields)
-      Ractor.make_shareable(self)
-    end
+    def marshal_load(fields) = initialize(**fields)
   end
 end

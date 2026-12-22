@@ -176,6 +176,21 @@ class StateGraphTest < Minitest::Test
     assert_equal :second, index[second]
   end
 
+  def test_result_with_only_accepts_declared_fields
+    result = Stock.check(guard: true, graph: true)
+    assert_raises(ArgumentError) { result.with(graph: []) }
+    assert_raises(ArgumentError) { result.with(undeclared: true) }
+    assert_raises(ArgumentError) { SpecHike::Result.passed(1, graph: []) }
+    assert_same result.graph, result.with(status: :passed).graph
+  end
+
+  def test_graph_with_keeps_nested_states_immutable
+    states = Set[{ "orders" => [1] }]
+    copy = graph.with(initial_states: states, states: states)
+    assert_raises(FrozenError) { copy.states.first.fetch("orders") << 2 }
+    assert_includes copy.initial_states, { "orders" => [1] }
+  end
+
   def test_result_with_preserves_graph_without_adding_it_to_serialized_fields
     result = Stock.check(guard: true, graph: true)
     copy = result.with(status: :passed)
