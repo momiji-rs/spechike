@@ -38,7 +38,7 @@ module SpecHike
           raise Error, "Invalid TLC graph record"
         end
       end
-      unless complete && !initial.empty? && states.size == count
+      unless complete && states.size == count
         raise Error, "Incomplete TLC graph"
       end
 

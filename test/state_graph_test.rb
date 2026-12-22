@@ -161,6 +161,33 @@ class StateGraphTest < Minitest::Test
     end
   end
 
+  def test_tlc_graph_rejects_state_reductions
+    with_node_model("") do |model, config|
+      graph = SpecHike.check(model, config: config, graph: true).graph
+      assert_equal 2, graph.initial_states.size
+      assert_equal 2, graph.transitions.size
+    end
+
+    ["VIEW Projection", "SYMMETRY Sym"].each do |setting|
+      with_node_model(setting) do |model, config|
+        assert_equal 1, SpecHike.check(model, config: config).distinct_states
+        error = assert_raises(SpecHike::Error) { SpecHike.check(model, config: config, graph: true) }
+        assert_includes error.message, "Graph capture requires disabling VIEW and SYMMETRY"
+      end
+    end
+  end
+
+  def test_tlc_constraint_can_exclude_all_initial_states
+    with_node_model("CONSTRAINT ExcludeAll") do |model, config|
+      result = SpecHike.check(model, config: config, graph: true)
+      assert result.passed?
+      assert_equal 0, result.distinct_states
+      assert_empty result.graph.initial_states
+      assert_empty result.graph.states
+      assert_empty result.graph.transitions
+    end
+  end
+
   def test_requires_opt_in_and_a_completed_search
     assert_match(/graph: true/, assert_raises(SpecHike::Error) { Stock.check(guard: true).graph }.message)
     violation = SpecHike.check("examples/Stock.tla", config: "examples/unsafe.cfg", graph: true)
@@ -173,6 +200,8 @@ class StateGraphTest < Minitest::Test
   def test_rejects_incomplete_or_malformed_tlc_graphs
     Dir.mktmpdir do |dir|
       path = File.join(dir, "graph.ndjson")
+      File.write(path, "")
+      assert_raises(SpecHike::Error) { SpecHike::StateGraph.read_tlc(path, 0) }
       start = '[{"n":0}]'
       edge = '[{"n":0},{"name":"Stay"},{"n":0}]'
       [[start], [start, edge, 3], [start, 1, edge], [start, "{", 2], [start, "null", 2],
@@ -181,6 +210,29 @@ class StateGraphTest < Minitest::Test
         File.write(path, lines.join("\n"))
         assert_raises(SpecHike::Error, lines.inspect) { SpecHike::StateGraph.read_tlc(path, 1) }
       end
+    end
+  end
+
+  private
+
+  def with_node_model(setting)
+    Dir.mktmpdir do |dir|
+      model = File.join(dir, "Nodes.tla")
+      config = File.join(dir, "nodes.cfg")
+      File.write(model, <<~'TLA')
+        ---- MODULE Nodes ----
+        EXTENDS TLC
+        CONSTANT Members
+        VARIABLE n
+        Init == n \in Members
+        Idle == UNCHANGED n
+        Projection == 0
+        Sym == Permutations(Members)
+        ExcludeAll == n \notin Members
+        ====
+      TLA
+      File.write(config, "CONSTANT Members = {a, b}\nINIT Init\nNEXT Idle\n#{setting}\n")
+      yield model, config
     end
   end
 end

@@ -5,6 +5,7 @@ import tlc2.module.Json;
 import tlc2.output.EC;
 import tlc2.tool.Action;
 import tlc2.tool.TLCState;
+import tlc2.tool.impl.ModelConfig;
 import tlc2.util.StateWriter;
 import tlc2.value.impl.RecordValue;
 import util.SimpleFilenameToStream;
@@ -16,6 +17,11 @@ public class GraphWriter extends StateWriter {
         TLC tlc = new TLC();
         if (!tlc.handleParameters(args)) System.exit(1);
         tlc.setResolver(new SimpleFilenameToStream());
+        ModelConfig config = new ModelConfig("model.cfg", tlc.getResolver());
+        config.parse();
+        if (!config.getView().isEmpty() || !config.getSymmetry().isEmpty()) {
+            throw new IllegalArgumentException("Graph capture requires disabling VIEW and SYMMETRY");
+        }
         tlc.setStateWriter(new GraphWriter());
         System.exit(EC.ExitStatus.errorConstantToExitStatus(tlc.process()));
     }

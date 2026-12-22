@@ -210,6 +210,11 @@ destination it shows the action, parameters, source and both targets.
   representation, including arrays for sets and sequences. Array order
   matters. Use compatible representations on both sides. Equality covers
   these observable values within the selected finite models and bounds.
+* TLC graph capture rejects `VIEW` and `SYMMETRY` because they can merge
+  distinct states. Remove those options before comparing full graphs.
+  State constraints still apply. If they exclude every initial state, the
+  completed graph is empty. Check `graph.initial_states` when a test
+  requires at least one reachable state.
 * Capture costs memory for the graph. TLC also uses a temporary file and
   launches the bundled Java source with the JDK. Comparing two Ruby models
   works without Java. Prefer small bounds for regression tests.
