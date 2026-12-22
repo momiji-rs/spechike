@@ -9,6 +9,9 @@ module SpecHike
       Ractor.make_shareable(self)
     end
 
+    # Ruby 3.2 Data#with skips initialize.
+    def with(**changes) = Ractor.make_shareable(super)
+
     def inspect
       "#<SpecHike::StateGraph #{initial_states.size} initial, #{states.size} states, #{transitions.size} transitions>"
     end
