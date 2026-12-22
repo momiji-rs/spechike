@@ -20,7 +20,7 @@ module SpecHike
         end
         raise Error, "Step #{index + 1} needs a context object" unless event.fetch("context", {}).is_a?(Hash)
       end
-      super(invariant: invariant.dup.freeze, initial: freeze_tree(initial), events: freeze_tree(events))
+      super(invariant: invariant.dup.freeze, initial: Trace.freeze_tree(initial), events: Trace.freeze_tree(events))
     end
 
     def self.parse(data)
@@ -40,16 +40,6 @@ module SpecHike
       File.write(path, "#{data}\n")
     rescue SystemCallError, JSON::GeneratorError, Error => e
       raise Error, "Cannot write scenario #{path} (#{e.message})"
-    end
-
-    private
-
-    def freeze_tree(value)
-      case value
-      when Array then value.each { |item| freeze_tree(item) }
-      when Hash then value.each_value { |item| freeze_tree(item) }
-      end
-      value.freeze
     end
   end
 end

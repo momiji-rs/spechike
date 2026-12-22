@@ -39,6 +39,9 @@ observed = SpecHike.replay(scenario) do |replay|
 end
 abort "Scenario replay failed" unless observed == events && stock == -1
 RUBY
+TLC_JAVA=/missing TLC_JAR=/missing ruby "$examples/stock.rb" > stock.log
+grep -Fxq "Nonnegative violated (Buy -> Buy)" stock.log
+grep -Fxq "Guarded: 3 states" stock.log
 TLC_JAVA=/missing TLC_JAR=/missing ruby "$examples/exhaustive.rb" > exhaustive.log
 grep -Fxq "Original failed 186 of 1215 cases" exhaustive.log
 grep -Fxq "Bounded passed all 1215 cases" exhaustive.log

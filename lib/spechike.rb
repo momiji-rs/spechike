@@ -62,6 +62,7 @@ end
 
 require_relative "spechike/exhaustive"
 require_relative "spechike/trace"
+require_relative "spechike/explorer"
 require_relative "spechike/scenario"
 require_relative "spechike/replay"
 require_relative "spechike/runner"

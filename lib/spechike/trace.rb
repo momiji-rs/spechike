@@ -80,18 +80,38 @@ module SpecHike
       raise Error, "Incomparable members in set #{name} at step #{index}"
     end
 
+    def freeze_tree(value)
+      case value
+      when Array then value.each { |item| freeze_tree(item) }
+      when Hash then value.each_value { |item| freeze_tree(item) }
+      end
+      value.freeze
+    end
+
     def snapshot(value, depth = 0)
+      copy_value(value, depth, plain: false)
+    end
+
+    def model_snapshot(value)
+      freeze_tree(copy_value(value, 0, plain: true))
+    end
+
+    def copy_value(value, depth, plain:)
       raise Error, "Trace nesting exceeds the JSON limit" if depth > 100
 
       case value
       when Hash
+        if plain && (!value.instance_of?(Hash) || value.compare_by_identity? || value.default_proc || !value.default.nil?)
+          raise Error, "Model hashes must use ordinary keys and a nil default"
+        end
+
         value.each_with_object({}) do |(key, item), copy|
           raise Error, "Expected a string or symbol key" unless key.is_a?(String) || key.is_a?(Symbol)
           raise Error, "Duplicate trace key #{key}" if copy.key?(key.to_s)
 
-          copy[key.to_s] = snapshot(item, depth + 1)
+          copy[key.to_s] = copy_value(item, depth + 1, plain: plain)
         end
-      when Array then value.map { |item| snapshot(item, depth + 1) }
+      when Array then value.map { |item| copy_value(item, depth + 1, plain: plain) }
       when String then value.dup
       when Integer, TrueClass, FalseClass, NilClass then value
       when Float
@@ -103,6 +123,6 @@ module SpecHike
       end
     end
 
-    private_class_method :valid_action?
+    private_class_method :valid_action?, :copy_value
   end
 end

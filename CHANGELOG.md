@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+* Explore finite state machines in Ruby with `SpecHike.explore`. Check the initial state and each newly reached state against named safety invariants. A failed check returns a shortest counterexample.
+* Use the existing RSpec matchers, trace projections and scenario replay with Ruby models. Java is only required for TLC.
+* State and transition limits raise `SpecHike::Error` when a search cannot finish within its bounds.
+
 ## 0.5.0
 
 * Check finite Ruby inputs without Java using `SpecHike.exhaustive`. Generate dependent domains in declaration order and check multiple named properties per case.
