@@ -20,19 +20,10 @@ module SpecHike
 
   Step = Data.define(:name, :context, :before, :after)
   Result = Data.define(:status, :distinct_states, :invariant, :states, :steps) do
-    def initialize(graph: nil, **fields)
-      @graph = graph
-      super(**fields)
-    end
-
-    def with(**changes)
-      return self if changes.empty?
-
-      self.class.new(**deconstruct_keys(nil), graph: @graph, **changes)
-    end
-
     def self.passed(count, graph: nil)
-      new(status: :passed, distinct_states: count, invariant: nil, states: [], steps: [], graph: graph)
+      return new(:passed, count, nil, [], []) unless graph
+
+      CapturedResult.new(status: :passed, distinct_states: count, invariant: nil, states: [], steps: [], graph: graph)
     end
 
     def graph
@@ -75,6 +66,32 @@ module SpecHike
       super.merge(steps: steps.map(&:to_h))
     end
   end
+
+  # Keep the native Data marshal format for results without a graph.
+  class CapturedResult < Result
+    def initialize(graph:, **fields)
+      @graph = graph
+      super(**fields)
+    end
+
+    def with(**changes)
+      return self if changes.empty?
+
+      self.class.new(**deconstruct_keys(nil), graph: @graph, **changes)
+    end
+
+    private
+
+    def marshal_dump
+      [deconstruct_keys(nil), @graph]
+    end
+
+    def marshal_load(data)
+      fields, graph = data
+      initialize(**fields, graph: Ractor.make_shareable(graph))
+    end
+  end
+  private_constant :CapturedResult
 
   def self.check(model, config:, jar: Jar.path, java: ENV.fetch("TLC_JAVA", "java"), timeout: 30, graph: false)
     Runner.new(jar, java, timeout, graph: graph).check(File.expand_path(model), File.expand_path(config))

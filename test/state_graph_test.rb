@@ -121,6 +121,36 @@ class StateGraphTest < Minitest::Test
     end
   end
 
+  def test_marshal_preserves_an_ordinary_result_without_capture
+    result = Stock.check(guard: true)
+    copy = Marshal.load(Marshal.dump(result))
+    assert_equal result, copy
+    assert_raises(SpecHike::Error) { copy.graph }
+  end
+
+  def test_marshal_preserves_counterexample_replay
+    [false, true].each do |capture|
+      result = Stock.check(guard: false, graph: capture)
+      copy = Marshal.load(Marshal.dump(result))
+      assert_equal result, copy
+      assert_equal %w[Buy Buy], copy.replay.map(&:name)
+      assert_raises(SpecHike::Error) { copy.graph }
+    end
+  end
+
+  def test_marshal_preserves_the_captured_graph_and_its_immutable_snapshots
+    result = Stock.check(guard: true, graph: true)
+    copy = Marshal.load(Marshal.dump(result))
+    assert_equal result.graph, copy.graph
+    assert_equal result.to_h, copy.to_h
+    assert_same copy.graph, copy.with(status: :passed).graph
+    assert_raises(FrozenError) { copy.graph.transitions.clear }
+    buy = copy.graph.transitions.detect { |edge| edge.name == "Buy" }
+    assert_raises(FrozenError) { buy.after["orders"] << 42 }
+    assert_raises(FrozenError) { buy.context["i"] = 3 }
+    assert_raises(FrozenError) { buy.name.clear }
+  end
+
   def test_result_with_preserves_graph_without_adding_it_to_serialized_fields
     result = Stock.check(guard: true, graph: true)
     copy = result.with(status: :passed)

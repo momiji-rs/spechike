@@ -224,6 +224,9 @@ destination it shows the action, parameters, source and both targets.
 * `result.graph` raises `SpecHike::Error` when capture was disabled or a
   violation stopped the search early. Use `result.steps` for the
   counterexample. The graph is excluded from `result.to_h` and CLI output.
+* Successful captures return a subclass of `SpecHike::Result`. Ruby's
+  `Marshal` preserves the graph with the result. Results without a graph
+  retain the same serialization format as 0.6.0.
 
 ## Trace fixtures
 
