@@ -164,6 +164,94 @@ class ExplorerTest < Minitest::Test
     assert_raises(SpecHike::Error) { saved.call(:Late, { n: 1 }) }
   end
 
+  def test_a_resumed_fiber_cannot_lose_a_violation
+    result = explore do |step, n:|
+      next unless n.zero?
+
+      Fiber.new do
+        step.call(:Go, { n: 4 })
+        step.call(:Ignored, { n: 5 })
+      end.resume
+    rescue UncaughtThrowError
+      next
+    end
+    assert_equal "Safe", result.invariant
+    assert_equal ["Go"], result.steps.map(&:name)
+  end
+
+  def test_ensure_cannot_suppress_the_first_violation_or_expand_past_it
+    expanded = []
+    result = explore do |step, n:|
+      expanded << n
+      step.call(:Go, { n: 4 })
+    ensure
+      next
+    end
+    assert_equal "Safe", result.invariant
+    assert_equal [0], expanded
+  end
+
+  def test_a_rescued_failure_prevents_later_checks_in_the_same_expansion
+    checked = []
+    check = ->(n:) { checked << n; n.zero? ? true : nil }
+    assert_raises(ArgumentError) do
+      explore(invariants: { Complete: check }) do |step, **|
+        begin
+          step.call(:First, { n: 1 })
+        rescue ArgumentError
+          step.call(:Second, { n: 2 })
+        end
+      end
+    end
+    assert_equal [0, 1], checked
+  end
+
+  def test_ensure_cannot_suppress_a_limit_error
+    assert_raises(SpecHike::Error) do
+      explore(max_states: 1) do |step, **|
+        step.call(:Go, { n: 1 })
+      ensure
+        next
+      end
+    end
+  end
+
+  def test_a_rescued_invariant_exception_still_aborts_the_search
+    failure = NotImplementedError.new("incomplete predicate")
+    check = ->(n:) { n.zero? || raise(failure) }
+    error = assert_raises(NotImplementedError) do
+      explore(invariants: { Complete: check }) do |step, n:|
+        step.call(:Go, { n: 1 }) if n.zero?
+      rescue NotImplementedError
+        next
+      end
+    end
+    assert_same failure, error
+  end
+
+  def test_nonlocal_exit_from_a_predicate_cannot_skip_a_verdict
+    check = ->(n:) { n.zero? || throw(:stop) }
+    error = assert_raises(SpecHike::Error) do
+      explore(invariants: { Complete: check }) do |step, n:|
+        catch(:stop) { step.call(:Go, { n: 1 }) } if n.zero?
+      end
+    end
+    assert_equal "Transition did not complete", error.message
+  end
+
+  def test_a_rescued_expired_transition_aborts_a_later_expansion
+    saved = nil
+    error = assert_raises(SpecHike::Error) do
+      explore do |step, n:|
+        saved ||= step
+        saved.call(:Go, { n: n + 1 })
+      rescue SpecHike::Error
+        next
+      end
+    end
+    assert_match(/outside its source state/, error.message)
+  end
+
   def test_propagates_model_errors
     assert_raises(ZeroDivisionError) { explore { raise ZeroDivisionError } }
     assert_raises(KeyError) { explore(invariants: { Broken: ->(**) { raise KeyError } }) {} }

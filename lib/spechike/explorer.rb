@@ -16,14 +16,19 @@ module SpecHike
     def run(&expand)
       raise ArgumentError, "Expected a transition block" unless expand
 
-      outcome = catch(self) do
+      @owner = Fiber.current
+      catch(self) do
         check(@initial)
-        @queue.each { |state| expand_state(state, &expand) }
-        Result.new(:passed, @parents.size, nil, [], [])
+        @queue.each do |state|
+          expand_state(state, &expand)
+          break if @outcome
+        end
       end
-      raise outcome if outcome.is_a?(StandardError)
+      raise @outcome if @outcome.is_a?(Exception)
 
-      outcome
+      @outcome || Result.new(:passed, @parents.size, nil, [], [])
+    ensure
+      @owner = nil
     end
 
     private
@@ -70,14 +75,17 @@ module SpecHike
     def expand_state(state)
       active = true
       step = lambda do |*args, **context|
+        completed = false
         raise Error, "Transition outside its source state" unless active
 
-        begin
-          discover(state, *args, **context)
-        rescue StandardError => error
-          # A rescue around step.call must not turn a partial search into a pass.
-          throw self, error
-        end
+        discover(state, *args, **context) unless @outcome
+        completed = true
+      rescue Exception => error
+        # The caller can rescue even non-StandardError failures around step.call.
+        @outcome ||= error
+        raise
+      ensure
+        @outcome ||= Error.new("Transition did not complete") unless completed
       end
       yield step, **state.transform_keys(&:to_sym)
     ensure
@@ -106,7 +114,10 @@ module SpecHike
         next if verdict.equal?(true)
         raise ArgumentError, "#{name} must return true or false" unless verdict.equal?(false)
 
-        throw self, counterexample(name, state)
+        # A throw cannot cross fibers and an ensure can cancel it.
+        @outcome ||= counterexample(name, state)
+        throw self if Fiber.current.equal?(@owner)
+        return
       end
     end
 
