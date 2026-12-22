@@ -16,11 +16,14 @@ module SpecHike
     def run(&expand)
       raise ArgumentError, "Expected a transition block" unless expand
 
-      catch(self) do
+      outcome = catch(self) do
         check(@initial)
         @queue.each { |state| expand_state(state, &expand) }
         Result.new(:passed, @parents.size, nil, [], [])
       end
+      raise outcome if outcome.is_a?(StandardError)
+
+      outcome
     end
 
     private
@@ -66,20 +69,27 @@ module SpecHike
 
     def expand_state(state)
       active = true
-      step = lambda do |action, successor, **context|
+      step = lambda do |*args, **context|
         raise Error, "Transition outside its source state" unless active
 
-        discover(state, label(action), snapshot(successor), context)
+        begin
+          discover(state, *args, **context)
+        rescue StandardError => error
+          # A rescue around step.call must not turn a partial search into a pass.
+          throw self, error
+        end
       end
       yield step, **state.transform_keys(&:to_sym)
     ensure
       active = false
     end
 
-    def discover(before, action, after, context)
+    def discover(before, action, successor, **context)
       @transitions += 1
       raise Error, "Transition limit #{@max_transitions} exceeded" if @transitions > @max_transitions
 
+      action = label(action)
+      after = snapshot(successor)
       context = Trace.model_snapshot(context)
       return if @parents.key?(after)
       raise Error, "State limit #{@max_states} exceeded" if @parents.size >= @max_states

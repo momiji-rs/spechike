@@ -142,8 +142,10 @@ from the generated scenario, including the buyer ID for each action.
   and free of external effects.
 - `max_states:` defaults to 10,000 distinct states including the initial state.
   `max_transitions:` defaults to 100,000 emitted steps including repeats and
-  self-loops. Exceeding either limit raises `SpecHike::Error`. These limits
-  cannot interrupt a callback that never returns or emits a step.
+  self-loops. Exceeding either limit raises `SpecHike::Error`. Handle search
+  errors around `SpecHike.explore`. Errors during `step.call` abort the search
+  even if the transition block rescues exceptions. These limits cannot
+  interrupt a callback that never returns or emits a step.
 
 This checks safety properties of the supplied model. It does not check
 liveness, detect deadlocks or establish that a separate application implements

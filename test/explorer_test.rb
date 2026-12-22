@@ -108,6 +108,31 @@ class ExplorerTest < Minitest::Test
     assert_raises(ArgumentError) { explore(max_transitions: 1.5) {} }
   end
 
+  def test_rescuing_a_step_cannot_hide_an_incomplete_search
+    [{ max_states: 1 }, { max_transitions: 1 }].each do |limits|
+      error = assert_raises(SpecHike::Error) do
+        explore(**limits) do |step, n:|
+          step.call(:Increment, { n: n + 1 }) if n < 2
+        rescue StandardError
+          next
+        end
+      end
+      assert_match(/limit 1 exceeded/, error.message)
+    end
+  end
+
+  def test_rescuing_a_step_cannot_hide_an_invalid_successor_verdict
+    checks = { Valid: ->(n:) { true if n.zero? } }
+    error = assert_raises(ArgumentError) do
+      explore(invariants: checks) do |step, n:|
+        step.call(:Increment, { n: 1 }) if n.zero?
+      rescue ArgumentError
+        next
+      end
+    end
+    assert_equal "Valid must return true or false", error.message
+  end
+
   def test_rejects_missing_and_ambiguous_checks
     assert_raises(ArgumentError) { explore }
     assert_raises(ArgumentError) { explore(invariants: {}) {} }
