@@ -131,6 +131,14 @@ class StateGraphTest < Minitest::Test
     assert_raises(SpecHike::Error) { Stock.check(guard: true).with(status: :passed).graph }
   end
 
+  def test_result_with_retains_counterexample_steps_as_objects
+    result = Stock.check(guard: false)
+    copy = result.with(invariant: "Renamed")
+    assert_equal "Renamed", copy.invariant
+    assert_equal %w[Buy Buy], copy.replay.map(&:name)
+    assert_raises(ArgumentError) { result.with(unknown: true) }
+  end
+
   def test_tlc_graph_uses_final_statistics_after_progress_reports
     Dir.mktmpdir do |dir|
       java = File.join(dir, "java")

@@ -28,7 +28,7 @@ module SpecHike
     def with(**changes)
       return self if changes.empty?
 
-      super(graph: @graph, **changes)
+      self.class.new(**deconstruct_keys(nil), graph: @graph, **changes)
     end
 
     def self.passed(count, graph: nil)
