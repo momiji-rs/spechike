@@ -17,7 +17,7 @@ Gem::Specification.new do |spec|
     "allowed_push_host" => "https://rubygems.org"
   }
   spec.required_ruby_version = ">= 3.2"
-  spec.files = Dir["lib/**/*.rb", "exe/*", "examples/*", "README.md", "CHANGELOG.md", "LICENSE"]
+  spec.files = Dir["lib/**/*.rb", "lib/**/*.java", "exe/*", "examples/*", "README.md", "CHANGELOG.md", "LICENSE"]
   spec.bindir = "exe"
   spec.executables = ["spechike"]
 end

@@ -46,6 +46,12 @@ TLC_JAVA=/missing TLC_JAR=/missing ruby "$examples/exhaustive.rb" > exhaustive.l
 grep -Fxq "Original failed 186 of 1215 cases" exhaustive.log
 grep -Fxq "Bounded passed all 1215 cases" exhaustive.log
 "$cli" install
+ruby -r"$examples/stock.rb" - "$examples" <<'RUBY'
+examples = ARGV.fetch(0)
+ruby = Stock.check(guard: true, graph: true)
+tlc = SpecHike.check(File.join(examples, "Stock.tla"), config: File.join(examples, "safe.cfg"), graph: true)
+abort "State graphs differ" unless ruby.graph == tlc.graph && tlc.graph.transitions.size == 5
+RUBY
 "$cli" "$examples/Stock.tla" "$examples/safe.cfg" > result.json
 ruby -rjson -e 'abort unless JSON.parse(File.read("result.json")).fetch("status") == "passed"'
 status=0

@@ -2,10 +2,11 @@
 
 module SpecHike
   class Runner
-    def initialize(jar, java, timeout)
+    def initialize(jar, java, timeout, graph: false)
       raise ArgumentError, "timeout must be finite and positive" unless timeout.to_f.finite? && timeout.to_f.positive?
 
       @jar = Jar.verify!(jar)
+      @graph = graph
       @java = java
       @timeout = timeout.to_f
     end
@@ -21,7 +22,7 @@ module SpecHike
         end
         FileUtils.cp(config, File.join(dir, "model.cfg"))
         status = run(dir, File.basename(name, ".tla"))
-        parse(status, File.read(File.join(dir, "tlc.log")), File.join(dir, "trace.json"))
+        parse(status, File.read(File.join(dir, "tlc.log")), dir)
       end
     rescue SystemCallError => e
       raise Error, "Cannot run TLC with #{@java} (#{e.message})"
@@ -30,7 +31,8 @@ module SpecHike
     private
 
     def run(dir, name)
-      args = [@java, "-Xmx512m", "-XX:+UseParallelGC", "-cp", @jar, "tlc2.TLC",
+      main = @graph ? File.expand_path("GraphWriter.java", __dir__) : "tlc2.TLC"
+      args = [@java, "-Xmx512m", "-XX:+UseParallelGC", "-cp", @jar, main,
               "-workers", "1", "-config", "model.cfg", "-dumpTrace", "json", "trace.json", name]
       pid = Process.spawn(*args, chdir: dir, in: :close, out: File.join(dir, "tlc.log"), err: [:child, :out])
       waiter = Process.detach(pid)
@@ -48,12 +50,14 @@ module SpecHike
       end
     end
 
-    def parse(status, log, trace)
+    def parse(status, log, dir)
       count = log[/([\d,]+) distinct states found/, 1]&.delete(",")&.to_i
       if status == 0 && count && log.include?("Model checking completed. No error has been found.")
-        return Result.new(:passed, count, nil, [], [])
+        graph = StateGraph.read_tlc(File.join(dir, "graph.ndjson"), count) if @graph
+        return Result.passed(count, graph: graph)
       end
 
+      trace = File.join(dir, "trace.json")
       invariant = log[/^Error: Invariant (\w+) is violated(?:\.| by the initial state:)$/, 1]
       unless status == 12 && invariant && File.file?(trace)
         raise Error, "Unexpected TLC exit #{status.inspect}\n#{log.lines.last(20).join}"

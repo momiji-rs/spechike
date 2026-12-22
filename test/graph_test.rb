@@ -11,6 +11,7 @@ class GraphTest < Minitest::Test
       graph = VERTICES.map { [] }
       EDGES.each_with_index { |(from, to), bit| graph[from] << to if mask[bit] == 1 }
       distances = floyd_warshall(graph).first
+      assert_reachable_edges(graph, distances)
       VERTICES.each do |target|
         result = SpecHike.explore(
           initial: { vertex: 0 },
@@ -35,6 +36,16 @@ class GraphTest < Minitest::Test
   end
 
   private
+
+  def assert_reachable_edges(graph, distances)
+    result = SpecHike.explore(initial: { vertex: 0 }, invariants: { Valid: ->(vertex:) { VERTICES.include?(vertex) } },
+                              graph: true) do |step, vertex:|
+      graph[vertex].each { |to| step.call(:Move, { vertex: to }) }
+    end
+    expected = EDGES.select { |from, to| distances[from].finite? && graph[from].include?(to) }
+    actual = result.graph.transitions.map { |edge| [edge.before["vertex"], edge.after["vertex"]] }
+    assert_equal expected.sort, actual.sort, graph.inspect
+  end
 
   def floyd_warshall(graph)
     distance = graph.map { |edges| VERTICES.map { |v| edges.include?(v) ? 1 : Float::INFINITY } }

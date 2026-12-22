@@ -2,7 +2,8 @@
 
 module SpecHike
   class Explorer
-    def initialize(initial, invariants, max_states, max_transitions)
+    def initialize(initial, invariants, max_states, max_transitions, graph:)
+      @edges = Set.new if graph
       @max_states = positive_limit(:max_states, max_states)
       @max_transitions = positive_limit(:max_transitions, max_transitions)
       @transitions = 0
@@ -26,7 +27,10 @@ module SpecHike
       end
       raise @outcome if @outcome.is_a?(Exception)
 
-      @outcome || Result.new(:passed, @parents.size, nil, [], [])
+      return @outcome if @outcome
+
+      graph = StateGraph.new(Set[@initial], @queue.to_set, @edges) if @edges
+      Result.passed(@parents.size, graph: graph)
     ensure
       @owner = nil
     end
@@ -99,10 +103,16 @@ module SpecHike
       action = label(action)
       after = snapshot(successor)
       context = Trace.model_snapshot(context)
-      return if @parents.key?(after)
+      seen = @parents.key?(after)
+      return if seen && !@edges
+
+      after = @parents[after]&.after || @initial if seen
+      edge = Step.new(action, context, before, after)
+      @edges&.add(edge)
+      return if seen
       raise Error, "State limit #{@max_states} exceeded" if @parents.size >= @max_states
 
-      @parents[after] = Step.new(action, context, before, after)
+      @parents[after] = edge
       @queue << after
       check(after)
     end
@@ -134,7 +144,7 @@ module SpecHike
 
   private_constant :Explorer
 
-  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, &expand)
-    Explorer.new(initial, invariants, max_states, max_transitions).run(&expand)
+  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, graph: false, &expand)
+    Explorer.new(initial, invariants, max_states, max_transitions, graph: graph).run(&expand)
   end
 end

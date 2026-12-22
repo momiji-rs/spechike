@@ -20,6 +20,21 @@ module SpecHike
 
   Step = Data.define(:name, :context, :before, :after)
   Result = Data.define(:status, :distinct_states, :invariant, :states, :steps) do
+    def initialize(graph: nil, **fields)
+      @graph = graph
+      super(**fields)
+    end
+
+    def self.passed(count, graph: nil)
+      new(status: :passed, distinct_states: count, invariant: nil, states: [], steps: [], graph: graph)
+    end
+
+    def graph
+      raise Error, "A violation stops exploration before the graph is complete" if violated?
+
+      @graph || raise(Error, "Run verification with graph: true to capture the state graph")
+    end
+
     def passed? = status == :passed
     def violated? = status == :violated
 
@@ -55,13 +70,14 @@ module SpecHike
     end
   end
 
-  def self.check(model, config:, jar: Jar.path, java: ENV.fetch("TLC_JAVA", "java"), timeout: 30)
-    Runner.new(jar, java, timeout).check(File.expand_path(model), File.expand_path(config))
+  def self.check(model, config:, jar: Jar.path, java: ENV.fetch("TLC_JAVA", "java"), timeout: 30, graph: false)
+    Runner.new(jar, java, timeout, graph: graph).check(File.expand_path(model), File.expand_path(config))
   end
 end
 
 require_relative "spechike/exhaustive"
 require_relative "spechike/trace"
+require_relative "spechike/state_graph"
 require_relative "spechike/explorer"
 require_relative "spechike/scenario"
 require_relative "spechike/replay"

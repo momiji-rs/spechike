@@ -1,0 +1,54 @@
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import tlc2.TLC;
+import tlc2.module.Json;
+import tlc2.output.EC;
+import tlc2.tool.Action;
+import tlc2.tool.TLCState;
+import tlc2.util.StateWriter;
+import tlc2.value.impl.RecordValue;
+import util.SimpleFilenameToStream;
+
+public class GraphWriter extends StateWriter {
+    private long rows;
+
+    public static void main(String[] args) throws IOException {
+        TLC tlc = new TLC();
+        if (!tlc.handleParameters(args)) System.exit(1);
+        tlc.setResolver(new SimpleFilenameToStream());
+        tlc.setStateWriter(new GraphWriter());
+        System.exit(EC.ExitStatus.errorConstantToExitStatus(tlc.process()));
+    }
+
+    GraphWriter() throws IOException {
+        super("graph.ndjson");
+    }
+
+    private static String json(RecordValue value) {
+        try {
+            return Json.toJson(value).val.toString();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public synchronized void writeState(TLCState state) {
+        writer.println("[" + json(new RecordValue(state)) + "]");
+        rows++;
+    }
+
+    @Override
+    public synchronized void writeState(TLCState from, TLCState to, short flags, Action action) {
+        writer.println("[" + json(new RecordValue(from)) + "," + json(new RecordValue(action))
+                + "," + json(new RecordValue(to)) + "]");
+        rows++;
+    }
+
+    @Override
+    public synchronized void close() {
+        writer.println(rows);
+        super.close();
+        if (writer.checkError()) throw new IllegalStateException("Failed writing TLC graph");
+    }
+}
