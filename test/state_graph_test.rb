@@ -161,6 +161,25 @@ class StateGraphTest < Minitest::Test
     end
   end
 
+  def test_tlc_early_exit_cannot_expose_a_partial_graph
+    Dir.mktmpdir do |dir|
+      model = File.join(dir, "Early.tla")
+      config = File.join(dir, "early.cfg")
+      File.write(model, <<~TLA)
+        ---- MODULE Early ----
+        EXTENDS Naturals, TLC
+        VARIABLE n
+        Init == n = 0
+        Next == n' = (n + 1) % 100
+        Stop == IF n = 1 THEN TLCSet("exit", TRUE) ELSE TRUE
+        ====
+      TLA
+      File.write(config, "INIT Init\nNEXT Next\nINVARIANT Stop\n")
+      error = assert_raises(SpecHike::Error) { SpecHike.check(model, config: config, graph: true) }
+      assert_match(/Incomplete TLC graph.*queue/, error.message)
+    end
+  end
+
   def test_tlc_graph_rejects_state_reductions
     with_node_model("") do |model, config|
       graph = SpecHike.check(model, config: config, graph: true).graph
