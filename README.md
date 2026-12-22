@@ -5,12 +5,12 @@
 [![CI](https://github.com/momiji-rs/spechike/actions/workflows/ci.yml/badge.svg)](https://github.com/momiji-rs/spechike/actions/workflows/ci.yml)
 [![Gem Version](https://badge.fury.io/rb/spechike.svg)](https://rubygems.org/gems/spechike)
 
-Check every input in a finite domain with Ruby, or explore a TLA+ state machine with TLC and replay its counterexamples in Ruby tests.
+Check finite inputs and state machines in Ruby, explore TLA+ models with TLC and replay counterexamples in your tests.
 
 ## Quick start
 
 Install the gem with `gem install spechike`. Ruby 3.2 or later is enough for
-exhaustive checks and fixture replay. Only the model checker requires Java.
+finite input checks, Ruby state exploration and replay. Only TLC requires Java.
 
 ### Check finite inputs in Ruby
 
@@ -93,6 +93,64 @@ one property on 186 inputs. The bounded rule passes all 1,215.
 
 A passing run covers the supplied inputs and checks. It makes no claim about
 larger inputs, other initial states or different scheduling orders.
+
+### Explore a finite state machine in Ruby
+
+Two buyers can each order once. What sequence can make stock negative?
+Supply an initial state, named safety properties and a block that emits
+every enabled transition from the state it receives.
+
+```ruby
+require "spechike"
+
+result = SpecHike.explore(
+  initial: { stock: 1, orders: [] },
+  invariants: { Nonnegative: ->(stock:, **) { stock >= 0 } }
+) do |step, stock:, orders:|
+  ([1, 2] - orders).each do |id|
+    step.call(:Buy, { stock: stock - 1, orders: (orders + [id]).sort }, i: id)
+  end
+end
+
+puts result.violation_message  # Nonnegative violated (Buy -> Buy)
+p result.steps.map(&:context)  # [{"i"=>1}, {"i"=>2}]
+scenario = result.scenario(:stock)
+```
+
+Add `next if stock.zero?` at the top of the block to disable purchases when
+stock runs out. The [runnable example](examples/stock.rb) then exhausts
+three states. Run `ruby examples/stock.rb` without Java. The
+[RSpec example](spec/explorer_spec.rb) drives a separate implementation
+from the generated scenario, including the buyer ID for each action.
+
+- Each `step.call` supplies an action name, a complete successor hash and
+  optional context keywords for replay. Emit no steps for a terminal state.
+  Use `step` synchronously during the current block invocation.
+- States must have the same nonempty set of fields. Invariants and the block
+  receive them as keywords. Each predicate must return `true` or `false`.
+  Use plain hashes with string or symbol keys and nil defaults. Values can be
+  strings, integers, finite floats, booleans, `nil`, arrays and nested hashes.
+  Snapshots are copied and frozen. Nested and result keys are strings.
+- The search checks the initial state, then visits new states breadth first.
+  The first violation returns a shortest path by number of actions. Transition
+  order and invariant declaration order break ties. An initial violation has
+  zero steps. A passing run visits every reachable state and retains no trace.
+- State identity uses Ruby hash equality for keys in the visited set.
+  Normalize unordered collections, as the example sorts the order IDs.
+  Include every fact that affects future actions or checks in the state.
+  Context alone never distinguishes two states. Keep callbacks deterministic
+  and free of external effects.
+- `max_states:` defaults to 10,000 distinct states including the initial state.
+  `max_transitions:` defaults to 100,000 emitted steps including repeats and
+  self-loops. Exceeding either limit raises `SpecHike::Error`. Handle search
+  errors around `SpecHike.explore`. Errors during `step.call` abort the search
+  even if the transition block rescues exceptions. These limits cannot
+  interrupt a callback that never returns or emits a step.
+
+This checks safety properties of the supplied model. It does not check
+liveness, detect deadlocks or establish that a separate application implements
+every transition. Use [scenario replay](#stateful-replay) to check a concrete
+execution against the model.
 
 ### Explore a TLA+ model
 
@@ -286,7 +344,7 @@ the Gemfile and run `bundle install`. Load the matchers explicitly with
 `require "spechike/rspec"`. The core gem has no RSpec dependency.
 
 The [stock specs](spec/stock_spec.rb) use the same fixture in two tests.
-The model test needs Java and `bundle exec spechike install`.
+The TLC comparison needs Java and `bundle exec spechike install`.
 
 ```ruby
 require "spechike/rspec"
@@ -343,11 +401,11 @@ TLC explores the model under the bounds and assumptions in your configuration. C
 
 The [refund example](examples/Refund.tla) checks five ordered balances of zero to two cents and all legal requests, including zero. The extra 243 zero requests bring the total to 1,458 inputs. The [original rule](examples/original.cfg) can round two half-cent shares up and allocate two cents for a one-cent request. The [bounded rule](examples/bounded.cfg) reserves enough capacity for later shares and passes all 8,748 reachable states. Both models start with known balances.
 
-## Runtime
+## TLC runtime
 
 * Run only trusted models. The temporary directory isolates output but does not sandbox specifications. Each run copies sibling `.tla` files and the selected config.
 * The explicit install command downloads [TLC 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). SpecHike checks its SHA-256 before installation and every run. The JAR is cached under `$XDG_CACHE_HOME/spechike` or `~/.cache/spechike`. Set `TLC_JAR` for an offline copy and `TLC_JAVA` for an absolute Java executable path.
-* Each call starts one JVM with a 512 MiB heap and one TLC worker. The default 30-second deadline kills the JVM and raises `SpecHike::TimeoutError`. Pass `timeout: 120` for a longer check. Use a test or CI job outside the web request path.
+* Each call to `SpecHike.check` starts one JVM with a 512 MiB heap and one TLC worker. The default 30-second deadline kills the JVM and raises `SpecHike::TimeoutError`. Pass `timeout: 120` for a longer check. Use a test or CI job outside the web request path.
 * Requiring the gem does not start Java or access the network. TLC is distributed separately.
 
 ## Development

@@ -14,6 +14,10 @@ class FixtureTest < Minitest::Test
     assert_equal [{ "id" => "a" }], first.fetch("history")
   end
 
+  def test_snapshot_accepts_keyword_hashes
+    assert_equal({ "stock" => 1 }, Trace.snapshot(stock: 1))
+  end
+
   def test_round_trip_json
     Dir.mktmpdir do |dir|
       path = Pathname(dir).join("fixture.json")
