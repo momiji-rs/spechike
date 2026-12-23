@@ -5,21 +5,24 @@ module SpecHike
     def initialize(bounds: {}, assumptions: [])
       @scope = Trace.model_snapshot(bounds: bounds, assumptions: assumptions)
       @checks = {}
+      @rejected = []
     end
 
     def passed?
-      !@checks.empty? && @checks.values.all? { |entry| entry[:passed] }
+      @rejected.empty? && !@checks.empty? && @checks.values.all? { |entry| entry[:passed] }
     end
 
     def verify!
       return self if passed?
 
       failures = @checks.reject { |_, entry| entry[:passed] }.keys
+      failures.concat(@rejected.map { |entry| entry[:error] })
       raise Error, failures.empty? ? "Empty verification report" : "Failed checks: #{failures.join(", ")}"
     end
 
     def to_h
-      { schema: 1, spechike: VERSION, scope: @scope, passed: passed?, checks: @checks.dup.freeze }
+      { schema: 1, spechike: VERSION, scope: @scope, passed: passed?,
+        checks: @checks.dup.freeze, rejected: @rejected.dup.freeze }
     end
 
     def write(path)
@@ -121,13 +124,18 @@ module SpecHike
       summary
     end
 
+    def reject_check(engine, message)
+      @rejected << { engine: engine, status: "error", error: message.freeze, passed: false, complete: false }.freeze
+      raise ArgumentError, message
+    end
+
     def record(name, engine)
       unless (name.is_a?(String) || name.is_a?(Symbol)) && !name.to_s.strip.empty?
-        raise ArgumentError, "Expected a report check name"
+        reject_check(engine, "Expected a report check name")
       end
 
       key = String.new(name.to_s).freeze
-      raise ArgumentError, "Duplicate check #{key}" if @checks.key?(key)
+      reject_check(engine, "Duplicate check #{key}") if @checks.key?(key)
 
       entry = { engine: engine, passed: false, status: "incomplete", complete: false }
       @checks[key] = entry.freeze

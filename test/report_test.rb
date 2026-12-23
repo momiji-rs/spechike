@@ -63,6 +63,35 @@ class ReportTest < Minitest::Test
     refute @report.passed?
   end
 
+  def test_rejected_names_fail_the_report_without_overwriting_earlier_evidence
+    [:stock, "stock", nil, " ", 1].each do |bad_name|
+      report = SpecHike::Report.new
+      report.exhaustive(:stock, n: [1]) { { Valid: true } }
+      saved = report.to_h
+      assert saved[:passed]
+      assert_raises(ArgumentError) { report.explore(bad_name) { flunk } }
+      refute report.passed?
+      assert_raises(SpecHike::Error) { report.verify! }
+      data = JSON.parse(JSON.generate(report.to_h))
+      refute data["passed"]
+      assert data.dig("checks", "stock", "passed")
+      assert_equal "explore", data.dig("rejected", 0, "engine")
+      assert_equal false, data.dig("rejected", 0, "complete")
+      assert_equal false, data.dig("rejected", 0, "passed")
+      assert_empty saved[:rejected]
+    end
+  end
+
+  def test_catching_nested_duplicate_does_not_restore_success
+    @report.exhaustive(:one, n: [1]) do
+      assert_raises(ArgumentError) { @report.verify(:one) {} }
+      { Valid: true }
+    end
+    refute @report.passed?
+    assert_equal "Duplicate check one", @report.to_h[:rejected].first[:error]
+    assert_raises(FrozenError) { @report.to_h[:rejected].first[:error].clear }
+  end
+
   def test_model_counts_and_incomplete_counterexample
     options = { initial: { n: 0 }, invariants: { Limit: ->(n:) { n < 2 } }, cover: { Two: ->(n:) { n == 2 } } }
     @report.explore("small", **options, max_states: 2, graph: true) { |step, **| step.call(:Next, { n: 1 }) }

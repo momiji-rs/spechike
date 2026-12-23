@@ -422,6 +422,7 @@ end
 Use unique check names with `exhaustive`, `explore`, `check`, `compare`,
 `conform`, `replay` and optionally `prove`, or pass `report:` to
 `SpecHike.verify`. Empty reports, errors and incomplete checks fail.
+Invalid or duplicate names fail the report and appear in `rejected`, preserving earlier results.
 Completion and success are separate. For example, a complete search can
 miss a required goal. Bounds and assumptions are caller-supplied metadata.
 Reports include names, counts and statuses. Keep names and scope safe to
