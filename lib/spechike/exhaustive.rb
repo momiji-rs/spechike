@@ -190,7 +190,7 @@ module SpecHike
       validate_names(checks.keys, inputs)
       failed = false
       checks.each do |key, passed|
-        name = key.to_s
+        name = String.new(key.to_s).freeze
         skipped = INAPPLICABLE.equal?(passed)
         @applicable[name] += skipped ? 0 : 1
         next if skipped || true.equal?(passed)
@@ -211,7 +211,7 @@ module SpecHike
         key.to_s
       end
       names.sort!
-      @names ||= names.map { |name| name.dup.freeze }
+      @names ||= names.map { |name| String.new(name).freeze }
       unless names.uniq == names && names == @names
         raise ArgumentError, "Expected the same distinct invariants #{@names.inspect} for #{Exhaustive.describe(inputs)}"
       end

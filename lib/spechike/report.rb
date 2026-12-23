@@ -45,10 +45,12 @@ module SpecHike
 
     def explore(name, max_states: 10_000, max_transitions: 100_000, **options, &block)
       record(name, "explore") do
+        invariants = options[:invariants]
+        names = invariants.keys.map { |key| String.new(key.to_s) } if invariants.is_a?(Hash)
         result = SpecHike.explore(max_states: max_states, max_transitions: max_transitions, **options, &block)
         summary = model_summary(result, options[:graph])
         summary[:limits] = { states: max_states, transitions: max_transitions }
-        summary[:invariants] = options.fetch(:invariants).keys.map(&:to_s)
+        summary[:invariants] = names
         summary[:states_covered] = result.coverage.transform_values(&:count) if options[:cover] && !result.violated?
         if options[:cover_transitions] && !result.violated?
           summary[:transitions_covered] = result.transition_coverage.transform_values(&:count)

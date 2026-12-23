@@ -10,6 +10,23 @@ class ReportTest < Minitest::Test
 
   def checks = @report.to_h.fetch(:checks)
 
+  def test_reports_keep_only_invariant_name_text
+    label = String.new("Valid")
+    label.instance_variable_set(:@callback, proc { flunk })
+    label.freeze
+    result = @report.exhaustive(:inputs, n: [1]) { { label => false } }
+    [result.violations, result.counterexamples, result.applicable].each do |data|
+      assert_equal ["Valid"], data.keys
+      assert_empty data.keys.first.instance_variables
+    end
+    assert_equal 1, checks["inputs"][:invariants]["Valid"][:violations]
+    invariants = { label => ->(**) { true } }
+    @report.explore(:model, initial: { n: 0 }, invariants: invariants) { invariants.clear }
+    assert_equal ["Valid"], checks["model"][:invariants]
+    @report.explore(:other, initial: { n: 0 }, invariants: { label => ->(**) { true } }) {}
+    assert_empty checks["other"][:invariants].first.instance_variables
+  end
+
   def test_exhaustion_rows_snapshot_and_json
     refute @report.passed?
     assert_raises(SpecHike::Error) { @report.verify! }
