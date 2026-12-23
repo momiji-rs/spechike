@@ -34,4 +34,51 @@ class LeanIntegrityTest < Minitest::Test
     output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
     assert status.success?, output
   end
+
+  def test_prover_limits_and_incomplete_evidence
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, "lean")
+      done = File.join(dir, "survived")
+      f = SpecHike::Lean.function(:x, body: "x")
+      run = lambda do |command, timeout = 2|
+        File.write(file, "#!/bin/sh\n#{command}\n")
+        File.chmod(0o700, file)
+        f.prove("result == x", lean: file, timeout: timeout)
+      end
+      assert_raises(SpecHike::Error) { run.call(%q{echo "'specHike' does not depend on any axioms"}) }
+      assert_raises(SpecHike::Error) { run.call("head -c 2000000 /dev/zero") }
+      assert_raises(SpecHike::TimeoutError) { run.call("(sleep 0.3; touch '#{done}') & wait", 0.1) }
+      sleep 0.35
+      refute File.exist?(done)
+    end
+  end
+
+  if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_auditable_scope_and_trivial_claim_warning
+      report = SpecHike::Report.new
+      f = SpecHike::Lean.function(:x, body: "x")
+      _, warning = capture_io { report.prove(:same, f, "result == result", given: "x >= 0", witness: [2]).verify! }
+      check = report.to_h[:checks]["same"]
+      assert_includes warning, check[:warnings].fetch(0)
+      assert_match(/\A4\.\d+\.\d+\z/, check[:lean_version])
+      assert_equal "x >= 0", check[:proof][:given]
+      assert_equal "result == result", check[:proof][:claim]
+      assert_equal 64, check[:sha256].size
+    end
+
+    def test_ruby_interpreter_and_lean_agree_on_strict_boundaries
+      values = [-(10**30), -1, 0, 1, 10**30]
+      lines = ["import Std"]
+      %i[== != < > <= >=].each do |op|
+        f = SpecHike::Lean.function(:a, :b, body: "a #{op} b ? a - b : -(a + b)")
+        values.product(values).each do |a, b|
+          expected = a.public_send(op, b) ? a - b : -(a + b)
+          assert_equal expected, f.call(a, b)
+          lines << "example : (let x0 : Int := #{a}; let x1 : Int := #{b}; #{f.expression.source}) = #{expected} := by decide"
+        end
+      end
+      log, status = Open3.capture2e("lean", "-j1", "--stdin", stdin_data: lines.join("\n"))
+      assert status.success?, log
+    end
+  end
 end

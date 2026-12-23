@@ -8,12 +8,13 @@ module SpecHike
       Term = Data.define(:source, :evaluate)
       COMPARISONS = { :== => "=", :!= => "≠", :< => "<", :> => ">", :<= => "≤", :>= => "≥" }.freeze
 
-      attr_reader :references
+      attr_reader :references, :warnings
 
       def initialize(parameters, text)
         raise ArgumentError, "Expected a string expression" unless text.is_a?(String)
 
         @references = []
+        @warnings = []
         @parameters = parameters
         case Ripper.sexp(text)
         in [:program, [node]]
@@ -72,6 +73,9 @@ module SpecHike
       private
 
       def combine(left, operator, right, symbol)
+        if %i[== >= <=].include?(operator) && left.source == right.source
+          @warnings << "Trivial comparison with identical operands"
+        end
         term("(#{left.source} #{symbol} #{right.source})") do |inputs|
           left.evaluate.call(inputs).public_send(operator, right.evaluate.call(inputs))
         end

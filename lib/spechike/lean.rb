@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spechike"
+require "digest/sha2"
 require_relative "lean/expression"
 require_relative "lean/prover"
 require_relative "lean/semantics"
@@ -8,7 +9,7 @@ require_relative "lean/semantics"
 module SpecHike
   class ProofFailure < VerificationFailure; end
 
-  ProofResult = Data.define(:status, :source, :failure_message) do
+  ProofResult = Data.define(:status, :source, :failure_message, :lean_version, :scope, :warnings) do
     def proved? = status == :proved
     alias passed? proved?
 
@@ -26,7 +27,8 @@ module SpecHike
 
         result = function.prove(claim, **options)
         [result, { status: result.status.to_s, complete: result.proved?, parameters: function.parameters.size,
-                   guarded: !options[:given].nil? }]
+                   guarded: !options[:given].nil?, lean_version: result.lean_version,
+                   proof: result.scope, warnings: result.warnings, sha256: Digest::SHA256.hexdigest(result.source) }]
       end
     end
   end
@@ -71,8 +73,12 @@ module SpecHike
           theorem specHike (#{vars.join(" ")} : Int) : #{goal} := by
             dsimp only <;> omega
           #print axioms specHike
+          #eval IO.println ("SpecHike Lean " ++ Lean.versionString)
         LEAN
-        proof = Prover.new(lean, timeout).check(source.freeze)
+        scope = Ractor.make_shareable({ claim: claim, given: given, inputs: parameters }, copy: true)
+        warnings = expression.warnings.freeze
+        warnings.each { |message| warn "SpecHike: #{message}" }
+        proof = Prover.new(lean, timeout).check(source.freeze, scope, warnings)
         Semantics.check!
         proof
       end
