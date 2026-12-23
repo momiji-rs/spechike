@@ -2,12 +2,13 @@
 
 module SpecHike
   class Explorer
-    def initialize(initial, invariants, max_states, max_transitions, graph:)
+    def initialize(initial, invariants, max_states, max_transitions, graph:, cover:)
       @edges = Set.new if graph
       @max_states = positive_limit(:max_states, max_states)
       @max_transitions = positive_limit(:max_transitions, max_transitions)
       @transitions = 0
-      @checks = checks(invariants)
+      @checks = checks(invariants, "invariant")
+      @goals = checks(cover, "coverage goal") unless cover.nil?
       @initial = snapshot(initial)
       @fields = @initial.keys.sort
       @parents = { @initial => nil }
@@ -30,7 +31,12 @@ module SpecHike
       return @outcome if @outcome
 
       graph = StateGraph.new(Set[@initial], @queue.to_set, @edges) if @edges
-      Result.passed(@parents.size, graph: graph)
+      return Result.passed(@parents.size, graph: graph) unless @goals
+
+      coverage = @goals.to_h { |name, predicate| [name, measure(name, predicate)] }.freeze
+      status = coverage.values.all?(&:reached?) ? :passed : :uncovered
+      CapturedResult.new(status: status, distinct_states: @parents.size, invariant: nil,
+                         states: [], steps: [], graph: graph, coverage: coverage)
     ensure
       @owner = nil
     end
@@ -45,20 +51,20 @@ module SpecHike
 
     def label(name)
       unless (name.is_a?(String) || name.is_a?(Symbol)) && !name.to_s.strip.empty?
-        raise ArgumentError, "Expected a nonempty action or invariant name"
+        raise ArgumentError, "Expected a nonempty action, invariant or coverage goal name"
       end
 
-      name.to_s.dup.freeze
+      String.new(name.to_s).freeze
     end
 
-    def checks(invariants)
-      unless invariants.is_a?(Hash) && !invariants.empty?
-        raise ArgumentError, "Expected a nonempty hash of named invariants"
+    def checks(predicates, kind)
+      unless predicates.is_a?(Hash) && !predicates.empty?
+        raise ArgumentError, "Expected a nonempty hash of named #{kind}s"
       end
 
-      invariants.each_with_object({}) do |(name, predicate), checks|
+      predicates.each_with_object({}) do |(name, predicate), checks|
         key = label(name)
-        raise ArgumentError, "Duplicate invariant #{key}" if checks.key?(key)
+        raise ArgumentError, "Duplicate #{kind} #{key}" if checks.key?(key)
         raise ArgumentError, "Expected a callable for #{key}" unless predicate.respond_to?(:call)
 
         checks[key] = predicate
@@ -117,12 +123,28 @@ module SpecHike
       check(after)
     end
 
+    def measure(name, predicate)
+      first = nil
+      count = @queue.count do |state|
+        next false unless evaluate(name, predicate, state.transform_keys(&:to_sym))
+
+        first ||= state
+        true
+      end
+      CoverageGoal.new(count, first, first && path_to(first).freeze)
+    end
+
+    def evaluate(name, predicate, fields)
+      verdict = predicate.call(**fields)
+      return verdict if verdict.equal?(true) || verdict.equal?(false)
+
+      raise ArgumentError, "#{name} must return true or false"
+    end
+
     def check(state)
       fields = state.transform_keys(&:to_sym)
       @checks.each do |name, predicate|
-        verdict = predicate.call(**fields)
-        next if verdict.equal?(true)
-        raise ArgumentError, "#{name} must return true or false" unless verdict.equal?(false)
+        next if evaluate(name, predicate, fields)
 
         # A throw cannot cross fibers and an ensure can cancel it.
         @outcome ||= counterexample(name, state)
@@ -131,20 +153,24 @@ module SpecHike
       end
     end
 
-    def counterexample(name, state)
+    def path_to(state)
       steps = []
       while (step = @parents.fetch(state))
         steps << step
         state = step.before
       end
       steps.reverse!
+    end
+
+    def counterexample(name, state)
+      steps = path_to(state)
       Result.new(:violated, @parents.size, name, [@initial] + steps.map(&:after), steps)
     end
   end
 
   private_constant :Explorer
 
-  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, graph: false, &expand)
-    Explorer.new(initial, invariants, max_states, max_transitions, graph: graph).run(&expand)
+  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, graph: false, cover: nil, &expand)
+    Explorer.new(initial, invariants, max_states, max_transitions, graph: graph, cover: cover).run(&expand)
   end
 end

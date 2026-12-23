@@ -17,6 +17,7 @@ class ExhaustiveTest < Minitest::Test
     assert_empty result.counterexamples
     assert result.passed?
     refute result.violated?
+    assert_nil result.failure_message
     assert_same result, result.verify!
   end
 
