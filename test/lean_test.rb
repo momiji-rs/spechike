@@ -24,7 +24,7 @@ class LeanTest < Minitest::Test
   end
 
   def test_rejects_non_integer_ambiguous_or_unsupported_expressions
-    ["", "n +", "n / 2", "n.abs", "n * n", "m", "result", "012", "n; 1", "raise", "n > 0",
+    ["", "n +", "n / 2", "n.abs", "n * n", "m", "result", "012", "n; 1", "raise", "n > true",
      "n ? 1 : 0", "n < 0 ? 0 : false", "n == true ? 1 : 2", "n = 1", "n(1)"].each do |body|
       assert_raises(ArgumentError, body) { SpecHike::Lean.function(:n, body: body) }
     end
