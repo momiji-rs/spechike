@@ -299,6 +299,10 @@ class StateGraphTest < Minitest::Test
       File.write(config, "INIT Init\nNEXT Next\nINVARIANT Stop\n")
       error = assert_raises(SpecHike::Error) { SpecHike.check(model, config: config, graph: true) }
       assert_match(/Incomplete TLC graph.*queue/, error.message)
+      report = SpecHike::Report.new
+      assert_raises(SpecHike::Error) { report.check("early exit", model, config: config) }
+      refute report.passed?
+      refute report.to_h[:checks]["early exit"][:complete]
     end
   end
 

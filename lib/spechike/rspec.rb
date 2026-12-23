@@ -37,6 +37,24 @@ RSpec::Matchers.define :pass_verification do
   failure_message { |result| result.failure_message }
 end
 
+RSpec::Matchers.define :cover_invariant do |name|
+  match { |result| result.invariant_covered?(name) }
+  failure_message { |result| "expected #{name} to apply to at least one of #{result.checked} input combinations" }
+
+  failure_message_when_negated do |result|
+    "expected #{name} to be inapplicable, applied to #{result.applicable.fetch(name.to_s)} input combinations"
+  end
+end
+
+RSpec::Matchers.define :cover_transition do |name|
+  match { |result| result.transition_covered?(name) }
+  failure_message { "expected a reachable transition matching #{name}" }
+  failure_message_when_negated do |result|
+    path = result.transition_coverage.fetch(name.to_s).steps.map(&:name).join(" -> ")
+    "unexpected transition #{name} (#{path})"
+  end
+end
+
 RSpec::Matchers.define :cover_state do |name|
   match { |result| result.covered?(name) }
   failure_message { |result| "expected #{name} to be reached in #{result.distinct_states} distinct states" }
@@ -115,5 +133,20 @@ RSpec::Matchers.define :match_state_graph do |expected|
       example = "#{example.before.inspect} --#{example.name}#{example.context.inspect}--> #{example.after.inspect}"
     end
     "#{kind} #{field.to_s.tr('_', ' ')} (#{entries.size}), first #{example}"
+  end
+end
+
+module SpecHike
+  module Examples
+    def verify(name, **options, &declaration)
+      it(name.to_s) do
+        result = if declaration && !declaration.arity.zero?
+                   SpecHike.verify(name, **options) { |plan| instance_exec(plan, &declaration) }
+                 else
+                   SpecHike.verify(name, **options, &declaration)
+                 end
+        expect(result).to pass_verification
+      end
+    end
   end
 end

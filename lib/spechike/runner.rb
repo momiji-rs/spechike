@@ -54,7 +54,7 @@ module SpecHike
       distinct, queued = log.scan(/^[\d,]+ states generated, ([\d,]+) distinct states found, ([\d,]+) states left on queue\./).last
       count = distinct&.delete(",")&.to_i
       if status == 0 && count && log.include?("Model checking completed. No error has been found.")
-        raise Error, "Incomplete TLC graph (#{queued} states left on queue)" if @graph && queued != "0"
+        raise Error, "Incomplete TLC graph (#{queued} states left on queue)" if queued != "0"
 
         graph = StateGraph.read_tlc(File.join(dir, "graph.ndjson"), count) if @graph
         return Result.passed(count, graph: graph)

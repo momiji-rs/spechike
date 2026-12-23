@@ -11,6 +11,15 @@ Check finite inputs and state machines in Ruby, explore TLA+ models with TLC and
 
 Install the gem with `gem install spechike`. Ruby 3.2 or later is enough for
 finite input checks, Ruby state exploration and replay. Only TLC requires Java.
+The optional [integer prover](#prove-an-integer-function) uses Lean 4.
+SpecHike has no runtime gem dependencies.
+
+| Question | Operation | Scope of a successful check |
+| --- | --- | --- |
+| Does each rule hold whenever it applies? | `exhaustive` or `verify` | Every applicable case in the declared domains, at least one per rule |
+| Can a safety property fail? | `explore` or TLC via `check` | Reachable states of the specified finite model, subject to its assumptions |
+| Does an implementation follow the model? | `conform` | Initial states and one shortest prefix plus each reachable edge |
+| Is an integer property universal? | `Lean.function(...).prove` | All mathematical integers satisfying its guard in the translated expression |
 
 ### Check finite inputs in Ruby
 
@@ -36,11 +45,17 @@ keep all 30 inputs and check the rejection path too.
 ```ruby
 result = SpecHike.exhaustive(stock: 0..5, order: 1..5) do |stock:, order:|
   remaining = order <= stock ? stock - order : stock
-  { Nonnegative: remaining >= 0, RejectedUnchanged: order <= stock || remaining == stock }
+  { Nonnegative: remaining >= 0, RejectedUnchanged: SpecHike.when(order > stock) { remaining == stock } }
 end
 
 result.verify!
+p result.applicable # {"Nonnegative"=>30, "RejectedUnchanged"=>15}
 ```
+
+Use `SpecHike.when` directly as a named verdict. It evaluates the block only
+when its condition is true. Both condition and assertion must be booleans.
+An ordinary boolean applies to every case. An implication written with
+`||` hides how often its conclusion ran.
 
 If a lower-level operation only receives approved orders, generate its
 domain from the available stock. This narrower check excludes rejection.
@@ -71,7 +86,7 @@ one property on 186 inputs. The bounded rule passes all 1,215.
   hash default values are copied and frozen. Hash subclasses, default procs
   and identity comparison are unsupported. Static enumerators are read once.
   Use deterministic inputs and isolate writes and external effects between cases.
-- Return the same nonempty hash of named boolean checks on every call.
+- Return the same nonempty hash of boolean or guarded checks on every call.
   String and symbol names normalize to strings. Invalid verdicts raise
   `ArgumentError`. Exceptions from the tested code propagate.
 - `limit:` defaults to 10,000. It caps the number of combinations at each
@@ -86,13 +101,39 @@ one property on 186 inputs. The bounded rule passes all 1,215.
   Pass them to the same operation with `**inputs` to reproduce a failure.
   Diagnostics omit large inputs by node count and scalar byte size. The full
   input stays available in `counterexamples`.
-- Use `passed?`, `violated?` or `verify!`. On failure, `verify!` raises
-  `SpecHike::Violation` with the result in `error.result`. The RSpec matchers
+- Inspect `invariant_covered?(:Name)` and `uncovered_invariants`.
+  If a rule never applies, `uncovered?` is true and `verify!` raises
+  `SpecHike::MissingCoverage`. Any violation takes precedence and raises
+  `SpecHike::Violation`. Both expose `error.result`. The RSpec matchers
   [`pass_verification` and `violate_invariant`](spec/exhaustive_spec.rb) also
   work with these results.
 
 A passing run covers the supplied inputs and checks. It makes no claim about
 larger inputs, other initial states or different scheduling orders.
+
+### Declare domains and invariants
+
+```ruby
+require "spechike"
+
+result = SpecHike.verify("allocation") do
+  domain :stock, 0..4
+  domain :requested, 0..6
+  observe { |stock:, requested:| [stock, requested].min }
+  invariant(:WithinStock) { |stock:, actual:, **| actual <= stock }
+  invariant :Fulfilled, when: ->(stock:, requested:, **) { requested <= stock } do |actual:, requested:, **|
+    actual == requested
+  end
+end
+result.verify!
+```
+
+This builds the same finite check as `exhaustive`. An optional `observe`
+runs once per case and shares `actual:` with all guards and rules. Use
+`domain(:requested) { |stock:| 1..stock }` for dependent inputs.
+`actual` and `limit` are reserved domain names. To keep the surrounding
+Ruby receiver for helpers, accept an explicit builder with
+`do |plan|` and call `plan.domain`, `plan.observe` and `plan.invariant`.
 
 ### Explore a finite state machine in Ruby
 
@@ -213,6 +254,20 @@ independently, use `expect(result).to cover_state(:AnotherBuyer)` or
 A witness demonstrates one path within the chosen bounds. Other paths
 may never reach the same state.
 
+### Require a transition
+
+Pass `cover_transitions: { Sale: ->(edge) { edge.name == "Buy" && edge.after["stock"].zero? } }`
+to `explore`. Each predicate receives a `SpecHike::Step` with `before`,
+`name`, `context` and `after`. Those four fields identify a distinct edge.
+Self-loops and returns count. Repeated emissions of the same edge count
+once for coverage and still consume the transition budget.
+
+Use `result.transition_covered?(:Sale)` or inspect
+`result.transition_coverage.fetch("Sale")`. Its `steps` include the matching
+edge, and `state` is the destination. As with state coverage, a missing
+goal fails verification. Tracking these goals retains the edges during
+exploration even when graph capture is off.
+
 ### Explore a TLA+ model
 
 With Java 21 installed, run these commands from a checkout of this repository.
@@ -289,6 +344,89 @@ destination it shows the action, parameters, source and both targets.
   the graph in equality and hashing. Ruby's `Marshal` preserves immutable
   graphs on their own or inside results. Results without a graph retain
   the same serialization format as 0.6.0.
+
+## Check a Ruby implementation against a graph
+
+The [stock example](examples/verification.rb) compares Ruby and TLC graphs,
+then calls `report.conform("shop", tlc.graph) { Shop.new }`. For a standalone
+check, use `SpecHike.conform(graph) { |initial| build_shop(initial) }.verify!`.
+
+Provide a fresh isolated instance for each run. It implements three methods.
+
+* `snapshot` returns the complete modeled state as a hash.
+* `enabled_actions` returns an array of `[name, context_hash]` pairs.
+  SpecHike compares these as a set, detecting missing and extra choices.
+* `apply(name, context)` performs one action. Names and context keys are strings.
+
+Each initial state is checked. For each distinct edge, SpecHike replays a
+shortest route to its source and takes the edge, comparing state and enabled
+actions at each step. A mismatch returns `initial`, `steps`, `expected` and
+`actual`. Calling `verify!` raises `SpecHike::ConformanceMismatch`.
+The graph must be reachable and deterministic for each state, name and
+context. The default `max_steps: 100_000` caps total action calls including
+prefixes before any factory runs.
+
+This checks the adapter's observations on those routes. Hidden history,
+concurrent schedules, unreported actions and liveness remain outside the
+guarantee. Include all information affecting future behavior in the model.
+
+## Prove an integer function
+
+Install Lean 4.37.1 on your PATH or use Elan with
+`elan toolchain install leanprover/lean4:v4.37.1`. No extra gem is needed.
+
+```ruby
+require "spechike/lean"
+
+remaining = SpecHike::Lean.function(:stock, :demand, body: "demand > stock ? 0 : stock - demand")
+p remaining.call(5, 2) # 3
+proof = remaining.prove("result >= 0").verify!
+puts proof.source
+remaining.prove("result == stock - demand", given: "stock >= demand && demand >= 0",
+                witness: [2, 1]).verify!
+```
+
+The built-in Ruby parser reads a single restricted expression. The same
+tree produces an executable function and a Lean theorem over `Int`.
+Supported terms include decimal integers, parameters, parentheses, unary
+minus, addition, subtraction and ternaries. Predicates use integer
+comparisons, `&&` and `||`. A claim must mention `result`. Guards require
+a concrete satisfying witness in parameter order. The theorem checks both
+the witness and the implication. Invalid expressions raise `ArgumentError`.
+
+Only `:proved` passes. SpecHike runs Lean's `omega` tactic and checks the
+axiom report against `propext`, `Classical.choice` and `Quot.sound`.
+An `:unproved` goal fails `verify!` with `SpecHike::ProofFailure` and does
+not by itself establish a counterexample. Missing tools, timeouts and
+unexpected diagnostics raise errors. Pass `lean:` for a trusted executable
+or `timeout:` to change the ten-second deadline.
+
+The proof covers the generated mathematical expression. It relies on
+the translator, normal Ruby integer semantics and a trusted Lean installation.
+It makes no claim about arbitrary Ruby methods or a surrounding Rails service.
+
+## Verification reports
+
+```ruby
+require "spechike"
+
+report = SpecHike::Report.new(bounds: { stock: 5 }, assumptions: ["Sequential orders"])
+begin
+  report.exhaustive("capacity", stock: 0..5) { |stock:| { Nonnegative: stock >= 0 } }
+  report.verify!
+ensure
+  report.write("verification.json")
+end
+```
+
+Use unique check names with `exhaustive`, `explore`, `check`, `compare`,
+`conform`, `replay` and optionally `prove`, or pass `report:` to
+`SpecHike.verify`. Empty reports, errors and incomplete checks fail.
+Invalid or duplicate names fail the report and appear in `rejected`, preserving earlier results.
+Completion and success are separate. For example, a complete search can
+miss a required goal. Bounds and assumptions are caller-supplied metadata.
+Reports include names, counts and statuses. Keep names and scope safe to
+publish. Inputs, state payloads and generated proof text stay out of JSON.
 
 ## Trace fixtures
 
@@ -450,11 +588,24 @@ In RSpec, compare `trace.events` with `match_trace(expected)` after the
 operation returns. A recorder collects events without driving the application.
 Use a fresh recorder per test. Both APIs are synchronous.
 
+## Minitest
+
+Require `spechike/minitest` and include `SpecHike::Assertions` in a test class.
+Use `assert_verification result`, `assert_invariant_violated result, :Name`,
+`assert_invariant_covered result, :Name`, `assert_state_covered result, :Name`,
+`assert_transition_covered result, :Name` or `assert_state_graph expected, actual`.
+
 ## Rails and RSpec
 
 In an RSpec project, add `gem "spechike", group: :test, require: false` to
 the Gemfile and run `bundle install`. Load the matchers explicitly with
 `require "spechike/rspec"`. The core gem has no RSpec dependency.
+
+Extend a group with `SpecHike::Examples` to turn each declarative
+[`verify` block](spec/verification_spec.rb) into a passing-or-failing example.
+Use the explicit `do |plan|` form for access to `let`, `subject` and
+example helpers. Use `cover_invariant(:Fulfilled)` or `cover_transition(:Sale)` to check
+individual goals alongside `pass_verification`.
 
 The [stock specs](spec/stock_spec.rb) use the same fixture in two tests.
 The TLC comparison needs Java and `bundle exec spechike install`.
@@ -532,6 +683,20 @@ bash script/check-package
 ```
 
 CI tests Ruby 3.2 through 4.0 on Linux and Ruby 3.4 on macOS. SimpleCov requires at least 95% line coverage and 90% branch coverage on Ruby 3.4. Download the HTML report from the coverage artifact. The package job installs the built gem into a clean directory and checks all three exit codes.
+
+To run the additional Lean tests, set `SPECHIKE_TEST_LEAN=1` before running
+`bundle exec rake test`. Linux Ruby 3.4 CI requires them. Its `verification`
+artifact includes a JSON report and two proof files. To reproduce it locally
+with JDK 21, TLC and Lean installed, run
+
+```sh
+mkdir -p verification
+bundle exec ruby examples/verification.rb verification/report.json verification
+lean verification/Nonnegative.lean
+lean verification/Exact.lean
+```
+
+Omit the final directory argument to run the stock example without Lean.
 
 ## Releases
 

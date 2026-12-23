@@ -1,24 +1,66 @@
 # frozen_string_literal: true
 
 module SpecHike
-  ExhaustiveResult = Data.define(:checked, :failed_cases, :violations, :counterexamples) do
-    def passed? = failed_cases.zero?
-    def violated? = !passed?
+  INAPPLICABLE = Object.new.freeze
+  private_constant :INAPPLICABLE
+
+  def self.when(condition)
+    raise ArgumentError, "Expected a guarded assertion block" unless block_given?
+    return INAPPLICABLE if false.equal?(condition)
+    raise ArgumentError, "Guard must return true or false" unless true.equal?(condition)
+
+    value = yield
+    return value if true.equal?(value) || false.equal?(value)
+
+    raise ArgumentError, "Guarded assertion must return true or false"
+  end
+
+  ExhaustiveResult = Data.define(:checked, :failed_cases, :violations, :counterexamples, :applicable) do
+    def initialize(checked:, failed_cases:, violations:, counterexamples:, applicable: {}.freeze)
+      super(checked: checked, failed_cases: failed_cases, violations: violations,
+            counterexamples: counterexamples, applicable: applicable)
+    end
+
+    def passed? = !violated? && !uncovered?
+    def violated? = failed_cases.positive?
+    def uncovered? = !violated? && applicable.value?(0)
+    def uncovered_invariants = applicable.select { |_, count| count.zero? }.keys
+
+    def invariant_covered?(name)
+      raise ArgumentError, "Expected an invariant name" unless name.is_a?(String) || name.is_a?(Symbol)
+
+      applicable.fetch(name.to_s) { raise ArgumentError, "Unknown invariant #{name.inspect}" }.positive?
+    end
+
     def violated_invariants = violations.keys
 
     def verify!
       raise Violation, self if violated?
+      raise MissingCoverage, self if uncovered?
 
       self
     end
 
     def failure_message
-      violation_message if violated?
+      return violation_message if violated?
+      return unless uncovered?
+
+      "Uncovered invariants: #{uncovered_invariants.join(", ")} (#{checked} input combinations)"
     end
 
     def violation_message
+      return unless violated?
+
       name, inputs = counterexamples.first
       "#{name} violated for #{Exhaustive.describe(inputs)} (#{failed_cases}/#{checked} cases failed)"
+    end
+
+    private
+
+    def marshal_dump = deconstruct_keys(nil)
+
+    def marshal_load(fields)
+      initialize(**Ractor.make_shareable(fields, copy: true))
     end
   end
 
@@ -60,6 +102,7 @@ module SpecHike
         [name, domain.is_a?(Proc) ? domain : values(name, domain)]
       end
       @counts = Array.new(domains.size, 0)
+      @applicable = Hash.new(0)
       @failed_cases = 0
       @violations = Hash.new(0)
       @counterexamples = {}
@@ -69,7 +112,8 @@ module SpecHike
       visit({})
       raise Error, "No input combinations to check" if @counts.last.zero?
 
-      ExhaustiveResult.new(@counts.last, @failed_cases, @violations.freeze, @counterexamples.freeze)
+      ExhaustiveResult.new(@counts.last, @failed_cases, @violations.freeze, @counterexamples.freeze,
+                           @applicable.freeze)
     end
 
     private
@@ -146,12 +190,15 @@ module SpecHike
       validate_names(checks.keys, inputs)
       failed = false
       checks.each do |key, passed|
-        next if passed.equal?(true)
-        raise ArgumentError, "#{key} must return true or false for #{Exhaustive.describe(inputs)}" unless passed.equal?(false)
+        name = String.new(key.to_s).freeze
+        skipped = INAPPLICABLE.equal?(passed)
+        @applicable[name] += skipped ? 0 : 1
+        next if skipped || true.equal?(passed)
+        raise ArgumentError, "#{key} must return true or false for #{Exhaustive.describe(inputs)}" unless false.equal?(passed)
 
         failed = true
-        @violations[key.to_s] += 1
-        @counterexamples[key.to_s] ||= inputs.freeze
+        @violations[name] += 1
+        @counterexamples[name] ||= inputs.freeze
       end
       @failed_cases += 1 if failed
     end
@@ -164,7 +211,7 @@ module SpecHike
         key.to_s
       end
       names.sort!
-      @names ||= names.map { |name| name.dup.freeze }
+      @names ||= names.map { |name| String.new(name).freeze }
       unless names.uniq == names && names == @names
         raise ArgumentError, "Expected the same distinct invariants #{@names.inspect} for #{Exhaustive.describe(inputs)}"
       end
