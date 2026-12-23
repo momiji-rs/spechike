@@ -1,0 +1,113 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require_relative "../examples/refunds"
+
+class PropertyTest < Minitest::Test
+  class BrokenRefund < RefundBalance
+    def apply(*)
+      @refunded += 2
+    end
+  end
+
+  def setup
+    @report = SpecHike::Report.new
+    @function = SpecHike::Lean.from_method(RefundBalance.method(:remaining), paid: Integer, refunded: Integer)
+    @model = {
+      initial: { paid: 2, refunded: 0, result: 2 },
+      transitions: lambda do |step, paid:, refunded:, result:|
+        step.call(:Refund, { paid: paid, refunded: refunded + 1, result: result - 1 }) if result.positive?
+      end,
+      project: ->(**state) { state }
+    }
+    @factory = ->(root) { RefundBalance.new(root.fetch("paid")) }
+  end
+
+  def check(name = :Conservation, claim = "result + refunded == paid", lean: nil, **options)
+    @report.property(name, @function, claim, domains: { paid: 0..2, refunded: 0..2 }, lean: lean, **options)
+  end
+
+  def evidence(name = "Conservation")
+    @report.to_h[:checks].fetch(name).fetch(:evidence)
+  end
+
+  def test_omitted_engines_do_not_get_credit
+    row = check
+    assert_nil row.proof
+    assert_equal 9, row.exhaustive.checked
+    assert_equal({ check: nil, status: "not_requested" }, evidence[:lean])
+    assert_equal "not_requested", evidence[:model][:status]
+    assert_equal "not_requested", evidence[:implementation][:status]
+    assert @report.passed?
+    assert_raises(ArgumentError) { check }
+    refute @report.passed?
+  end
+
+  def test_model_divergence_blocks_conformance_even_for_a_weak_claim
+    @model[:project] = ->(**state) { state.merge(result: 1) }
+    row = check(:Weak, "result <= paid", model: @model, implementation: ->(*) { flunk })
+    assert row.exhaustive.passed?
+    assert row.model.violated?
+    assert_equal "violated", evidence("Weak")[:model][:status]
+    assert_equal "blocked", evidence("Weak")[:implementation][:status]
+    refute @report.passed?
+    assert_raises(SpecHike::VerificationFailure) { row.verify! }
+  end
+
+  def test_each_observed_state_must_meet_the_guard
+    row = check(model: @model, given: "refunded > 0")
+    assert row.model.violated?
+    assert_equal 6, row.exhaustive.applicable["Conservation"]
+    refute @report.passed?
+  end
+
+  def test_missing_evidence_invalid_inputs_and_runtime_errors_cannot_pass
+    assert_raises(ArgumentError) { check(:NoGraph, implementation: @factory) }
+    assert_raises(ArgumentError) { check(:NoProof, witness: [0, 0]) }
+    assert_raises(ArgumentError) { check(:NoFunction, "paid == paid") }
+    assert_raises(ArgumentError) { check(:NoResult, model: @model.merge(project: ->(**) { {} })) }
+    assert_raises(ArgumentError) { check(:Extra, model: @model.merge(project: ->(**s) { s.merge(extra: 0) })) }
+    assert_raises(ArgumentError) { @report.property(:Fake, Object.new, "", domains: {}) }
+    assert_raises(SpecHike::Error) { check(:NoTool, lean: "/missing/lean") }
+    assert_equal "error", @report.to_h[:checks]["NoTool"][:status]
+    assert_raises(SpecHike::Error) { @report.verify! }
+  end
+
+  def test_empty_guard_domain_and_failed_finite_check_remain_visible
+    assert check(:Never, given: "paid > 10").exhaustive.uncovered?
+    assert_equal "uncovered", evidence("Never")[:exhaustive][:status]
+    assert check(:Bad, "result > 0").exhaustive.violated?
+    assert_equal "violated", evidence("Bad")[:exhaustive][:status]
+    refute @report.passed?
+  end
+
+  if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_complete_matrix_links_the_same_claim_to_the_replayed_graph
+      row = check(lean: "lean", model: @model, implementation: @factory)
+      assert_same row, row.verify!
+      assert_equal 3, row.model.distinct_states
+      assert_equal row.model.graph.transitions.size, row.implementation.checked
+      assert_equal %w[passed proved passed passed], evidence.values.map { |cell| cell[:status] }
+      assert_equal "Conservation/lean", evidence[:lean][:check]
+      assert_equal row.proof.scope[:claim], @report.to_h[:checks]["Conservation"][:claim]
+      assert_raises(FrozenError) { evidence[:lean][:status].clear }
+      assert @report.passed?
+    end
+
+    def test_implementation_mutation_cannot_borrow_a_green_proof
+      row = check(lean: "lean", model: @model, implementation: ->(*) { BrokenRefund.new(2) })
+      assert row.proof.proved?
+      assert row.model.passed?
+      assert_equal "mismatch", evidence[:implementation][:status]
+      assert_match(/mismatch/, row.failure_message)
+      refute @report.passed?
+    end
+
+    def test_small_domains_do_not_mask_an_unproved_claim
+      row = check(:TooStrong, "result < 3", lean: "lean", model: @model, implementation: @factory)
+      assert_equal %w[passed unproved passed passed], evidence("TooStrong").values.map { |cell| cell[:status] }
+      refute row.passed?
+      refute @report.passed?
+    end
+  end
+end

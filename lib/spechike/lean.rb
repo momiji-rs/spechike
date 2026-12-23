@@ -6,6 +6,7 @@ require_relative "lean/expression"
 require_relative "lean/prover"
 require_relative "lean/semantics"
 require_relative "lean/source"
+require_relative "lean/property"
 
 module SpecHike
   class ProofFailure < VerificationFailure; end
@@ -59,19 +60,26 @@ module SpecHike
         freeze
       end
 
-      def call(*inputs)
+      def check!
         Semantics.check!
         @source&.check!
+      end
+
+      def validate!(inputs)
         unless valid?(inputs)
           raise ArgumentError, "Expected #{parameters.size} typed arguments"
         end
 
-        expression.evaluate.call(inputs)
+        inputs
+      end
+
+      def call(*inputs)
+        check!
+        expression.evaluate.call(validate!(inputs))
       end
 
       def prove(claim, given: nil, witness: nil, lean: "lean", timeout: 10)
-        Semantics.check!
-        @source&.check!
+        check!
         expression = Expression.new(types.merge(result: @expression.type))
         predicate = expression.parse(claim).expect(:boolean)
         raise ArgumentError, "The claim must reference result" unless expression.references.include?(:result)
@@ -106,8 +114,7 @@ module SpecHike
         warnings = expression.warnings.freeze
         warnings.each { |message| warn "SpecHike: #{message}" }
         proof = Prover.new(lean, timeout).check(source.freeze, scope, warnings)
-        Semantics.check!
-        @source&.check!
+        check!
         proof
       end
 
