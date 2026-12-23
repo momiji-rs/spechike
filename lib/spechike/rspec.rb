@@ -40,6 +40,12 @@ end
 RSpec::Matchers.define :cover_state do |name|
   match { |result| result.covered?(name) }
   failure_message { |result| "expected #{name} to be reached in #{result.distinct_states} distinct states" }
+
+  failure_message_when_negated do |result|
+    steps = result.coverage.fetch(name.to_s).steps
+    path = steps.empty? ? "initial state" : steps.map(&:name).join(" -> ")
+    "unexpectedly reached #{name} (#{path})"
+  end
 end
 
 RSpec::Matchers.define :violate_invariant do |name|

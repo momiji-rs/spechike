@@ -45,6 +45,19 @@ grep -Fxq "Guarded: 3 states" stock.log
 TLC_JAVA=/missing TLC_JAR=/missing ruby "$examples/exhaustive.rb" > exhaustive.log
 grep -Fxq "Original failed 186 of 1215 cases" exhaustive.log
 grep -Fxq "Bounded passed all 1215 cases" exhaustive.log
+TLC_JAVA=/missing TLC_JAR=/missing ruby -r"$examples/stock.rb" - <<'RUBY'
+goals = { SoldOut: ->(stock:, **) { stock.zero? }, Oversold: ->(stock:, **) { stock.negative? } }
+result = Stock.check(guard: true, cover: goals)
+sold_out = result.coverage.fetch("SoldOut")
+abort "Unexpected witness" unless sold_out.count == 2 && sold_out.steps.map(&:name) == ["Buy"]
+abort "Expected an unmet goal" unless result.uncovered? && !result.covered?(:Oversold)
+begin
+  result.verify!
+  abort "Missing goal passed verification"
+rescue SpecHike::MissingCoverage => error
+  abort "Missing goal absent from error" unless error.message.include?("Oversold")
+end
+RUBY
 "$cli" install
 ruby -r"$examples/stock.rb" - "$examples" <<'RUBY'
 examples = ARGV.fetch(0)

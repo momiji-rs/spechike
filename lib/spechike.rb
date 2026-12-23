@@ -50,11 +50,16 @@ module SpecHike
     end
 
     def covered?(name)
+      unless name.is_a?(String) || name.is_a?(Symbol)
+        raise ArgumentError, "Expected a string or symbol coverage goal name"
+      end
+
       coverage.fetch(name.to_s) { raise ArgumentError, "Unknown coverage goal #{name.inspect}" }.reached?
     end
 
     def passed? = status == :passed
     def violated? = status == :violated
+    def uncovered? = status == :uncovered
 
     def violated_invariants = Array(invariant)
 
@@ -75,7 +80,7 @@ module SpecHike
 
     def verify!
       raise Violation, self if violated?
-      raise MissingCoverage, self if status == :uncovered
+      raise MissingCoverage, self if uncovered?
 
       self
     end
@@ -131,6 +136,9 @@ module SpecHike
       return self if changes.empty?
       raise ArgumentError, "unknown keyword: :graph" if changes.key?(:graph)
       raise ArgumentError, "unknown keyword: :coverage" if changes.key?(:coverage)
+      if @captured_coverage && changes.fetch(:status, status) != status
+        raise ArgumentError, "Cannot change the status of a result with coverage"
+      end
 
       self.class.new(**deconstruct_keys(nil), graph: @captured_graph, coverage: @captured_coverage, **changes)
     end

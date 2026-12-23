@@ -1,20 +1,12 @@
 # frozen_string_literal: true
 
 require "spechike/rspec"
+require_relative "../examples/stock"
 
 RSpec.describe "Stock guard coverage" do
   def check(buyers)
-    SpecHike.explore(
-      initial: { stock: 1, orders: [] },
-      invariants: { Nonnegative: ->(stock:, **) { stock >= 0 } },
-      cover: { AnotherBuyer: ->(stock:, orders:) { stock.zero? && (buyers - orders).any? } }
-    ) do |step, stock:, orders:|
-      next if stock.zero?
-
-      (buyers - orders).each do |id|
-        step.call(:Buy, { stock: stock - 1, orders: (orders + [id]).sort }, i: id)
-      end
-    end
+    goals = { AnotherBuyer: ->(stock:, orders:) { stock.zero? && (buyers - orders).any? } }
+    Stock.check(guard: true, buyers: buyers, cover: goals)
   end
 
   it "reaches the guard with another buyer waiting" do
@@ -29,6 +21,7 @@ RSpec.describe "Stock guard coverage" do
   it "reports when a bound prevents any second purchase attempt" do
     result = check([1])
     expect(result).not_to cover_state(:AnotherBuyer)
+    expect(Stock.check(guard: false, buyers: [1])).to pass_verification
     expect { result.verify! }.to raise_error(SpecHike::MissingCoverage, /AnotherBuyer/)
   end
 end

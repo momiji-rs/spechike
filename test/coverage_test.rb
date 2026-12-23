@@ -42,6 +42,7 @@ class CoverageTest < Minitest::Test
   def test_unreached_goals_fail_verification_without_a_counterexample
     result = explore({ Low: ->(n:) { n < 0 }, Hit: ->(n:) { n > 0 }, High: ->(n:) { n >= 4 } }, graph: true)
     assert_equal :uncovered, result.status
+    assert result.uncovered?
     refute result.passed?
     refute result.violated?
     assert_nil result.violation_message
@@ -61,6 +62,29 @@ class CoverageTest < Minitest::Test
     assert_equal error.message, assert_raises(failure) { expect(result).to pass_verification }.message
     assert_match(/High.*4 distinct states/, assert_raises(failure) { expect(result).to cover_state(:High) }.message)
     assert_match(/Unreached/, assert_raises(failure) { expect(result).to violate_invariant(:Safe) }.message)
+  end
+
+  def test_a_copy_cannot_contradict_its_coverage
+    result = explore({ Never: ->(**) { false } })
+    assert_raises(ArgumentError) { result.with(status: :passed) }
+    copy = Marshal.load(Marshal.dump(result)).with(status: :uncovered)
+    assert_raises(SpecHike::MissingCoverage) { copy.verify! }
+    assert_raises(SpecHike::Error) { copy.graph }
+    assert_raises(SpecHike::Error) { copy.replay.to_a }
+  end
+
+  def test_query_names_follow_the_same_rules_as_declarations
+    result = explore({ "1" => ->(**) { true } })
+    assert result.covered?("1")
+    assert_raises(ArgumentError) { result.covered?(1) }
+    assert_raises(ArgumentError) { expect(result).to cover_state(1) }
+  end
+
+  def test_unexpected_reachability_shows_the_witness
+    result = explore({ Start: ->(n:) { n.zero? }, End: ->(n:) { n == 3 } })
+    failure = RSpec::Expectations::ExpectationNotMetError
+    assert_match(/End.*Skip -> Next/, assert_raises(failure) { expect(result).not_to cover_state(:End) }.message)
+    assert_match(/Start.*initial state/, assert_raises(failure) { expect(result).not_to cover_state(:Start) }.message)
   end
 
   def test_incomplete_search_does_not_run_goals

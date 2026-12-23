@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+* Require named states to be reachable with `cover:` in `SpecHike.explore`. Inspect distinct matching state counts, first matches and shortest paths through `result.coverage`, without Java or graph capture.
+* Use `result.covered?(name)` or RSpec's `cover_state(name)` to check one goal. A complete search that misses a required goal returns `:uncovered` and fails `pass_verification`.
+* Handle `SpecHike::MissingCoverage` separately from `SpecHike::Violation` or rescue both via `SpecHike::VerificationFailure`. An invariant violation stops the search before coverage is measured.
+
 ## 0.7.0
 
 * Capture complete reachable graphs with `graph: true` on `SpecHike.explore` and `SpecHike.check`. Inspect initial states, states and labeled transitions through `result.graph` after a successful check.
