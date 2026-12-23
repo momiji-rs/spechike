@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "spechike/lean"
+
+class LeanMethodTest < Minitest::Test
+  class Inventory
+    def remaining(stock, demand)
+      difference = stock - demand
+      if difference < 0
+        0
+      else
+        difference
+      end
+    end
+
+    def self.allowed(stock, demand:, active:)
+      available = stock >= demand
+      active && available
+    end
+
+    def state(x) = @value + x
+    def dispatch(x) = compute(x)
+    def optional(x = 1) = x
+    def rest(*x) = x
+    def unused(x) = (raise unless x)
+    def change(x)
+      x = x + 1
+      x
+    end
+
+    def rescued(x)
+      x
+    rescue StandardError
+      0
+    end
+
+    alias other remaining
+    define_method(:dynamic) { |x| x }
+    private def hidden(x) = x
+  end
+
+  def remaining
+    SpecHike::Lean.from_method(Inventory.instance_method(:remaining), demand: Integer, stock: Integer)
+  end
+
+  def allowed
+    SpecHike::Lean.from_method(Inventory.method(:allowed), stock: Integer, active: :boolean, demand: Integer)
+  end
+
+  def test_method_models_match_real_calls_in_signature_order
+    instance = Inventory.new
+    stock_left = remaining
+    permitted = allowed
+    [-10**30, -1, 0, 1, 10**30].repeated_permutation(2) do |stock, demand|
+      assert_equal instance.remaining(stock, demand), stock_left.call(stock, demand)
+      [true, false].each do |active|
+        assert_equal Inventory.allowed(stock, active: active, demand: demand), permitted.call(stock, demand, active)
+      end
+    end
+  end
+
+  def test_rejects_non_pure_unsupported_and_ambiguous_sources
+    %i[state dispatch optional rest unused change rescued other dynamic].each do |name|
+      assert_raises(ArgumentError, name.to_s) { SpecHike::Lean.from_method(Inventory.instance_method(name), x: Integer) }
+    end
+    [Integer.instance_method(:+), :remaining, nil].each do |target|
+      assert_raises(ArgumentError) { SpecHike::Lean.from_method(target) }
+    end
+    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(Inventory.instance_method(:hidden), x: Integer) }
+    assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory.instance_method(:remaining), stock: Integer) }
+  end
+
+  def test_rejects_stale_disk_source_refinements_and_method_replacement
+    Dir.mktmpdir do |directory|
+      file = File.join(directory, "model.rb")
+      text = "class SampleHike\n  def self.f(x) = x + 1\nend\n"
+      File.write(file, text)
+      load file
+      f = SpecHike::Lean.from_method(SampleHike.method(:f), x: Integer)
+      File.write(file, text.sub("+", "-"))
+      assert_raises(ArgumentError) { f.prove("result == x - 1") }
+      File.write(file, text + "using Example\n")
+      assert_raises(ArgumentError) { f.call(1) }
+      File.write(file, text)
+      SampleHike.singleton_class.remove_method(:f)
+      SampleHike.define_singleton_method(:f) { |x| x - 1 }
+      assert_raises(SpecHike::Error) { f.prove("result == x + 1") }
+      File.delete(file)
+      assert_raises(ArgumentError) { SpecHike::Lean.from_method(SampleHike.method(:f), x: Integer) }
+    ensure
+      Object.send(:remove_const, :SampleHike) if defined?(SampleHike)
+    end
+  end
+
+  if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_method_proofs_and_counterclaims
+      proof = remaining.prove("result >= 0").verify!
+      assert_equal "remaining", proof.scope[:ruby][:method]
+      assert_equal 64, proof.scope[:ruby][:source_sha256].size
+      refute remaining.prove("result > 0").proved?
+      assert allowed.prove("!result || active").verify!
+      refute allowed.prove("result == active").proved?
+    end
+  end
+end

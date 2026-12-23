@@ -5,6 +5,7 @@ require "digest/sha2"
 require_relative "lean/expression"
 require_relative "lean/prover"
 require_relative "lean/semantics"
+require_relative "lean/source"
 
 module SpecHike
   class ProofFailure < VerificationFailure; end
@@ -37,7 +38,7 @@ module SpecHike
     class Function
       attr_reader :parameters, :types, :expression
 
-      def initialize(parameters, body, types)
+      def initialize(parameters, body, types, source: nil)
         Semantics.check!
         unless parameters.any? && parameters.uniq == parameters && parameters.all? { |name| Semantics.identifier?(name) }
           raise ArgumentError, "Expected distinct parameter symbols other than result"
@@ -49,12 +50,15 @@ module SpecHike
         end
 
         @types = parameters.to_h { |name| [name, types.fetch(name, Integer)] }.freeze
-        @expression = Expression.new(@types).parse(body)
+        @source = source
+        compiler = Expression.new(@types)
+        @expression = source ? compiler.method_body(source.statements) : compiler.parse(body)
         freeze
       end
 
       def call(*inputs)
         Semantics.check!
+        @source&.check!
         unless valid?(inputs)
           raise ArgumentError, "Expected #{parameters.size} typed arguments"
         end
@@ -64,6 +68,7 @@ module SpecHike
 
       def prove(claim, given: nil, witness: nil, lean: "lean", timeout: 10)
         Semantics.check!
+        @source&.check!
         expression = Expression.new(types.merge(result: @expression.type))
         predicate = expression.parse(claim).expect(:boolean)
         raise ArgumentError, "The claim must reference result" unless expression.references.include?(:result)
@@ -77,16 +82,18 @@ module SpecHike
         source = <<~LEAN
           import Std
           theorem specHike #{signature} : #{goal} := by
-            (try dsimp only) <;> (try simp_all) <;> omega
+            (try dsimp only) <;> (try simp_all) <;> (first | omega | grind | omega)
           #print axioms specHike
           #eval IO.println ("SpecHike Lean " ++ Lean.versionString)
         LEAN
-        scope = Ractor.make_shareable({ claim: claim, given: given, inputs: types.transform_values { |type| Expression::TYPES.fetch(type) },
+        scope = Ractor.make_shareable({ claim: claim, given: given, ruby: @source&.identity,
+                                       inputs: types.transform_values { |type| Expression::TYPES.fetch(type) },
                                        result: Expression::TYPES.fetch(@expression.type) }, copy: true)
         warnings = expression.warnings.freeze
         warnings.each { |message| warn "SpecHike: #{message}" }
         proof = Prover.new(lean, timeout).check(source.freeze, scope, warnings)
         Semantics.check!
+        @source&.check!
         proof
       end
 
@@ -111,6 +118,13 @@ module SpecHike
         end.join
         "(#{bindings}#{guard.source}) ∧ (#{guard.source} → #{goal})"
       end
+    end
+
+    def self.from_method(target, **types)
+      source = Source.new(target)
+      raise ArgumentError, "Declare every method parameter" unless (source.names - types.keys).empty?
+
+      Function.new(source.names, nil, types, source: source)
     end
 
     def self.function(*parameters, body:, types: {})
