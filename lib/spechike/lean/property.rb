@@ -40,8 +40,10 @@ module SpecHike
         raise ArgumentError, "Project a hash with :result" unless fields.is_a?(Hash) && fields.key?(:result)
 
         inputs = arguments(fields.except(:result))
-        result = fields.fetch(:result)
-        applicable?(inputs) && @function.expression.evaluate.call(inputs).eql?(result) && holds?(inputs, result)
+        return false unless applicable?(inputs)
+
+        expected = @function.expression.evaluate.call(inputs)
+        expected.eql?(fields.fetch(:result)) && holds?(inputs, expected)
       end
 
       private

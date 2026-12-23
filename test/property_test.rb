@@ -31,6 +31,22 @@ class PropertyTest < Minitest::Test
     @report.to_h[:checks].fetch(name).fetch(:evidence)
   end
 
+  def test_projected_values_cannot_override_claim_semantics
+    function = SpecHike::Lean.function(:n, body: "[n]")
+    observation = [1]
+    def observation.sum = 0
+    model = { initial: { n: 1 }, transitions: ->(*) {}, project: ->(n:) { { n: n, result: observation } } }
+    row = @report.property(:Zero, function, "result.sum == 0", domains: { n: [0] }, lean: nil, model: model)
+    assert row.exhaustive.passed?
+    assert row.model.violated?
+    refute row.passed?
+    refute @report.passed?
+
+    correct = @report.property(:Identity, function, "result.sum == n",
+                               domains: { n: [0] }, lean: nil, model: model)
+    assert correct.passed?
+  end
+
   def test_omitted_engines_do_not_get_credit
     row = check
     assert_nil row.proof
