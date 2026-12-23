@@ -5,8 +5,8 @@ module SpecHike
     module Semantics
       OPERATIONS = {
         Integer => %i[+ - -@ * / % abs == != > >= < <= <=> to_s],
-        TrueClass => %i[& | == != !], FalseClass => %i[& | == != !],
-        Array => %i[map select count sum min max length size == != all?]
+        TrueClass => %i[& | == != ! to_s], FalseClass => %i[& | == != ! to_s],
+        Array => %i[map select count sum min max length size == != all? join]
       }.freeze
 
       module_function

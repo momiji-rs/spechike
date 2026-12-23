@@ -78,8 +78,9 @@ class LeanTest < Minitest::Test
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")
       ["", "'specHike' depends on axioms: [sorryAx]", "'wrong' does not depend on any axioms",
+       "'specHike' depends on axioms: [propext, ]", "'specHike' depends on axioms: [propext, propext]",
        "'specHike' depends on axioms: [propext, extra]", "warning\n'specHike' does not depend on any axioms"].each do |log|
-        File.write(tool, "#!/bin/sh\necho \"#{log}\"\n")
+        File.write(tool, "#!/bin/sh\necho \"#{log}\"\necho \"SpecHike Lean 4.37.1\"\n")
         File.chmod(0o700, tool)
         error = assert_raises(SpecHike::Error) { clamp.prove("result >= 0", lean: tool) }
         assert_match(/axiom report/, error.message)

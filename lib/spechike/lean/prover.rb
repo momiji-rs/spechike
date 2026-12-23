@@ -43,7 +43,10 @@ module SpecHike
         return true if log == "'specHike' does not depend on any axioms"
 
         match = /\A'specHike' depends on axioms: \[([^\]\n]+)\]\z/.match(log)
-        match && (match[1].split(", ") - AXIOMS).empty?
+        return false unless match
+
+        names = match[1].split(", ", -1)
+        names.uniq == names && (names - AXIOMS).empty?
       end
 
       def run(dir)
