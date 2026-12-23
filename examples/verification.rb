@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require "spechike"
+require "spechike/lean"
+
+inventory = SpecHike::Lean.function(:stock, :demand, body: "demand > stock ? 0 : stock - demand")
 
 class Shop
   def snapshot
@@ -21,8 +24,8 @@ end
 report = SpecHike::Report.new(bounds: { buyers: 2, stock: 1 }, assumptions: ["Sequential purchases"])
 begin
   report.exhaustive("capacity", stock: 0..1, demand: 0..2) do |stock:, demand:|
-    sold = [stock, demand].min
-    { Nonnegative: stock - sold >= 0, SellOut: SpecHike.when(demand > stock) { sold == stock } }
+    remaining = inventory.call(stock, demand)
+    { Nonnegative: remaining >= 0, SellOut: SpecHike.when(demand > stock) { remaining.zero? } }
   end
   ruby = report.explore(
     "stock", initial: { stock: 1, orders: [] }, graph: true,
@@ -38,6 +41,11 @@ begin
   tlc = report.check("tla", File.join(__dir__, "Stock.tla"), config: File.join(__dir__, "safe.cfg"), graph: true)
   report.compare("agreement", ruby.graph, tlc.graph)
   report.conform("shop", tlc.graph) { Shop.new }
+  if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    report.prove("remaining stock over all integers", inventory, "result >= 0").verify!
+    report.prove("exact sale", inventory, "result == stock - demand",
+                 given: "stock >= demand && demand >= 0", witness: [2, 1]).verify!
+  end
   report.verify!
 ensure
   report.write(ARGV.fetch(0))
