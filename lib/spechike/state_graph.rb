@@ -5,12 +5,18 @@ require "set"
 module SpecHike
   StateGraph = Data.define(:initial_states, :states, :transitions) do
     def initialize(initial_states:, states:, transitions:)
-      super
-      Ractor.make_shareable(self)
+      # Ruby 4 cannot copy Set directly. Copy the entries together so edges share their endpoints.
+      entries = [initial_states, states, transitions].map(&:to_a)
+      roots, nodes, edges = Ractor.make_shareable(entries, copy: true)
+      super(initial_states: roots.to_set.freeze, states: nodes.to_set.freeze, transitions: edges.to_set.freeze)
     end
 
     # Ruby 3.2 Data#with skips initialize.
-    def with(**changes) = Ractor.make_shareable(super)
+    def with(**changes)
+      return self if changes.empty?
+
+      self.class.new(**deconstruct_keys(nil), **changes)
+    end
 
     def inspect
       "#<SpecHike::StateGraph #{initial_states.size} initial, #{states.size} states, #{transitions.size} transitions>"
