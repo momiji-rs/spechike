@@ -55,6 +55,18 @@ class LeanTest < Minitest::Test
     assert_equal "error", report.to_h[:checks]["check"][:status]
   end
 
+  def test_unicode_and_malformed_diagnostics_remain_unproved
+    Dir.mktmpdir do |dir|
+      tool = File.join(dir, "lean")
+      File.binwrite(tool, "#!/bin/sh\necho 'Proof.lean:3:17: error: omega failed ≥ \xFF'\nexit 1\n")
+      File.chmod(0o700, tool)
+      proof = clamp.prove("result > 0", lean: tool)
+      assert_equal :unproved, proof.status
+      assert_includes proof.failure_message, "≥ �"
+      assert_equal Encoding::UTF_8, proof.failure_message.encoding
+    end
+  end
+
   def test_exit_status_zero_alone_is_not_evidence
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")

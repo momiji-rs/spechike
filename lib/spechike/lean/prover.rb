@@ -18,7 +18,7 @@ module SpecHike
           File.write(File.join(dir, "lean-toolchain"), "leanprover/lean4:v4.37.1\n")
           File.write(File.join(dir, "Proof.lean"), source)
           status = run(dir)
-          log = File.read(File.join(dir, "lean.log")).strip
+          log = File.read(File.join(dir, "lean.log"), encoding: "UTF-8").scrub.strip
           if status == 1 && log.match?(/^Proof\.lean:3:\d+: error: omega /)
             return ProofResult.new(:unproved, source, log.freeze)
           end
