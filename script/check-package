@@ -19,7 +19,17 @@ cli="$GEM_HOME/bin/spechike"
 test "$("$cli" --version)" = "$version"
 examples="$GEM_HOME/gems/spechike-$version/examples"
 TLC_JAVA=/missing TLC_JAR=/missing ruby -rspechike - "$examples/oversell.json" <<'RUBY'
-abort "RSpec loaded by default" if defined?(RSpec)
+abort "Unexpected runtime dependency" unless Gem.loaded_specs.fetch("spechike").runtime_dependencies.empty?
+abort "Loaded an optional adapter" if defined?(RSpec) || defined?(Minitest) || defined?(SpecHike::Lean)
+abort "Missing Minitest adapter" unless Gem.find_files("spechike/minitest.rb").any?
+require "spechike/lean"
+clamp = SpecHike::Lean.function(:n, body: "n < 0 ? 0 : n")
+result = SpecHike.verify("clamp") do
+  domain :n, -2..2
+  observe { |n:| clamp.call(n) }
+  invariant(:Identity, when: ->(n:, **) { n >= 0 }) { |actual:, n:| actual == n }
+end
+abort "Unexpected guard count" unless result.verify!.applicable.fetch("Identity") == 3
 abort "Missing RSpec adapter" unless Gem.find_files("spechike/rspec.rb").any?
 events = SpecHike::Trace.load(ARGV.fetch(0))
 abort "Invalid stock fixture" unless events == [0, -1].map { |n| SpecHike::Trace.event("Buy", stock: n) }
@@ -77,3 +87,5 @@ test "$status" = 2
 grep -Fq "Missing file" error.log
 ruby "$examples/replay.rb"
 ruby "$examples/stateful_replay.rb"
+ruby "$examples/verification.rb" verification.json
+ruby -rjson -e 'abort unless JSON.parse(File.read("verification.json")).fetch("passed")'
