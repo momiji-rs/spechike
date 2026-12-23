@@ -135,3 +135,13 @@ RSpec::Matchers.define :match_state_graph do |expected|
     "#{kind} #{field.to_s.tr('_', ' ')} (#{entries.size}), first #{example}"
   end
 end
+
+module SpecHike
+  module Examples
+    def verify(name, **options, &declaration)
+      it(name.to_s) do
+        expect(SpecHike.verify(name, **options, &declaration)).to pass_verification
+      end
+    end
+  end
+end
