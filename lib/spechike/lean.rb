@@ -49,7 +49,10 @@ module SpecHike
           raise ArgumentError, "Invalid parameter types"
         end
 
-        @types = parameters.to_h { |name| [name, types.fetch(name, Integer)] }.freeze
+        @types = parameters.to_h do |name|
+          type = types.fetch(name, Integer)
+          [name, type == INTEGERS ? INTEGERS : type]
+        end.freeze
         @source = source
         compiler = Expression.new(@types)
         @expression = source ? compiler.method_body(source.statements) : compiler.parse(body)
@@ -84,10 +87,16 @@ module SpecHike
           name = goal.match?(/\b#{var}\b/) ? var : "_#{var}"
           "(#{name} : #{Expression::TYPES.fetch(type)})"
         end.join(" ")
+        attempts = ["((try simp_all) <;> (first | omega | grind))"]
+        types.values.each_with_index do |type, index|
+          next unless type == INTEGERS && goal.match?(/\bx#{index}\b/)
+
+          attempts << "(induction x#{index} <;> simp_all <;> (first | omega | grind))"
+        end
         source = <<~LEAN
           import Std
           theorem specHike #{signature} : #{goal} := by
-            (try dsimp only) <;> (try simp_all) <;> (first | omega | grind | omega)
+            (try dsimp only) <;> (first | #{attempts.join(" | ")} | omega)
           #print axioms specHike
           #eval IO.println ("SpecHike Lean " ++ Lean.versionString)
         LEAN
@@ -106,7 +115,13 @@ module SpecHike
 
       def valid?(values)
         values.is_a?(Array) && values.size == types.size && types.values.zip(values).all? do |type, value|
-          type == Integer ? value.instance_of?(Integer) : value.equal?(true) || value.equal?(false)
+          if type == INTEGERS
+            value.instance_of?(Array) && value.singleton_methods.empty? && value.all? { |v| Integer === v }
+          elsif type == Integer
+            Integer === value
+          else
+            true.equal?(value) || false.equal?(value)
+          end
         end
       end
 
@@ -122,7 +137,8 @@ module SpecHike
         bindings = vars.zip(witness, types.values, parameters).filter_map do |var, value, type, name|
           next unless compiler.references.include?(name)
 
-          "let #{var} : #{Expression::TYPES.fetch(type)} := #{value}; "
+          literal = type == INTEGERS ? "[#{value.map(&:to_s).join(", ")}]" : value.to_s
+          "let #{var} : #{Expression::TYPES.fetch(type)} := #{literal}; "
         end.join
         checked = "(#{bindings}#{guard.source}) ∧ (#{guard.source} → #{goal})"
         [(guard.safety + [checked]).join(" ∧ "), guard.safety.size]

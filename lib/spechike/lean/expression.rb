@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ripper"
+require_relative "collections"
 
 module SpecHike
   module Lean
@@ -22,8 +23,10 @@ module SpecHike
     private_constant :Term
 
     class Expression
+      include Collections
+
       COMPARISONS = { :== => "=", :!= => "≠", :< => "<", :> => ">", :<= => "≤", :>= => "≥" }.freeze
-      TYPES = { Integer => "Int", boolean: "Bool" }.freeze
+      TYPES = { Integer => "Int", INTEGERS => "List Int", boolean: "Bool" }.freeze
 
       attr_reader :references, :warnings
 
@@ -109,6 +112,12 @@ module SpecHike
           term(Integer, "(#{op} #{left.source} #{right.source})", left.safety + right.safety) do |inputs|
             [left.evaluate.call(inputs), right.evaluate.call(inputs)].public_send(op)
           end
+        in [:array, nodes]
+          literal(nodes)
+        in [:call, inner, [:@period, ".", _], [:@ident, "sum" | "length" | "size" | "count" => op, _]]
+          aggregate(compile(inner), op)
+        in [:method_add_block, [:call, inner, [:@period, ".", _], [:@ident, "map" | "select" | "count" => op, _]], block]
+          iterate(compile(inner), op, block)
         in [:binary, left, op, right]
           combine(compile(left), op, compile(right))
         in [:if, test, [yes], [:else, [no]]]
