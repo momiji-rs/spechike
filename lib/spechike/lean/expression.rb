@@ -49,6 +49,7 @@ module SpecHike
       end
 
       def method_body(statements)
+        statements = statements.reject { |node| node == [:void_stmt] }
         @method = true
         locals = statements[0...-1].map do |statement|
           case statement

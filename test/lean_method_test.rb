@@ -19,6 +19,11 @@ class LeanMethodTest < Minitest::Test
       active && available
     end
 
+    def self.increment(x); x + 1; end
+    def self.double(x); y = x + x; y; end
+    def self.empty(x); end
+    def self.impure(x); puts(x); x; end
+
     def state(x) = @value + x
     def dispatch(x) = compute(x)
     def optional(x = 1) = x
@@ -47,6 +52,16 @@ class LeanMethodTest < Minitest::Test
 
   def allowed
     SpecHike::Lean.from_method(Inventory.method(:allowed), stock: Integer, active: :boolean, demand: Integer)
+  end
+
+  def test_semicolon_separators_preserve_locals_and_reject_empty_or_impure_bodies
+    %i[increment double].each do |name|
+      target = Inventory.method(name)
+      assert_equal target.call(3), SpecHike::Lean.from_method(target, x: Integer).call(3)
+    end
+    %i[empty impure].each do |name|
+      assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory.method(name), x: Integer) }
+    end
   end
 
   def test_method_models_match_real_calls_in_signature_order
