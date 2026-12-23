@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+* Count applicable inputs per invariant. Use `SpecHike.when` to require a guard to hold at least once. `ExhaustiveResult` gains an `applicable` field. Regenerate previously marshaled exhaustive results.
+* Require named transitions during Ruby exploration and inspect shortest witnesses, including loops and revisits.
+* Compare deterministic implementations against reachable graph edges with `SpecHike.conform`. Collect named checks and scope in `SpecHike::Report`. Reject TLC runs which leave states on the queue.
+* Declare finite checks with `SpecHike.verify`, generate RSpec examples and opt into Minitest assertions.
+* Prove properties of executable integer expressions with optional Lean 4.37.1. No runtime gem dependencies are required.
+
 ## 0.8.0
 
 * Require named states to be reachable with `cover:` in `SpecHike.explore`. Inspect distinct matching state counts, first matches and shortest paths through `result.coverage`, without Java or graph capture.
