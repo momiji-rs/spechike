@@ -67,6 +67,8 @@ module SpecHike
     def property(name, function, claim, domains:, given: nil, witness: nil, model: nil, implementation: nil,
                  lean: "lean", timeout: 10, limit: 10_000, max_steps: 100_000)
       record(name, "property") do
+        raise ArgumentError, "Expected a model declaration" unless model.nil? || model.is_a?(Hash)
+        raise ArgumentError, "Expected an implementation factory" unless implementation.nil? || implementation.respond_to?(:to_proc)
         raise ArgumentError, "Conformance requires a model" if implementation && !model
         raise ArgumentError, "A witness requires a proof" if lean.nil? && !witness.nil?
 

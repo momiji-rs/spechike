@@ -62,6 +62,8 @@ class PropertyTest < Minitest::Test
   end
 
   def test_missing_evidence_invalid_inputs_and_runtime_errors_cannot_pass
+    assert_raises(ArgumentError) { check(:InvalidModel, model: false) }
+    assert_raises(ArgumentError) { check(:InvalidFactory, model: @model, implementation: false) }
     assert_raises(ArgumentError) { check(:NoGraph, implementation: @factory) }
     assert_raises(ArgumentError) { check(:NoProof, witness: [0, 0]) }
     assert_raises(ArgumentError) { check(:NoFunction, "paid == paid") }
