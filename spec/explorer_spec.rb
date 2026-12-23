@@ -22,6 +22,12 @@ RSpec.describe "Ruby stock model" do
     expect(stock).to eq(-1)
   end
 
+  it "matches the complete guarded TLC graph" do
+    ruby = Stock.check(guard: true, graph: true)
+    tlc = SpecHike.check("examples/Stock.tla", config: "examples/safe.cfg", graph: true)
+    expect(ruby.graph).to match_state_graph(tlc.graph)
+  end
+
   it "explores both guarded reservations" do
     result = Stock.check(guard: true)
     expect(result).to pass_verification

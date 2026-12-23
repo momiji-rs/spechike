@@ -177,6 +177,58 @@ end
 
 Use `result.replay` to iterate over raw steps or [stateful replay](#stateful-replay) to run Ruby handlers and check their results. A counterexample is input for a test. Do not evaluate action names as Ruby or trigger real external effects.
 
+### Compare reachable state graphs
+
+Two models can visit the same states and still disagree on where an action
+leads. Pass `graph: true` to `SpecHike.explore` or `SpecHike.check` to retain
+every reachable transition. Run this example from the repository root with
+a JDK 21 and the TLC JAR installed by `bundle exec spechike install`.
+
+```ruby
+require "spechike/rspec"
+require_relative "examples/stock"
+
+RSpec.describe "Guarded reservations" do
+  it "agrees with the TLA+ model on every transition" do
+    ruby = Stock.check(guard: true, graph: true)
+    tlc = SpecHike.check("examples/Stock.tla", config: "examples/safe.cfg", graph: true)
+    expect(ruby.graph).to match_state_graph(tlc.graph)
+  end
+end
+```
+
+Both graphs contain three states and five transitions. Each buyer can buy
+the last unit, and each state has an explicit `Idle` self-loop. The matcher
+reports missing and unexpected entries with an example. For a changed
+destination it shows the action, parameters, source and both targets.
+
+* Compare graphs directly with `==` in Ruby. Each graph exposes frozen sets
+  of `initial_states`, `states` and `transitions`. A transition is a
+  `SpecHike::Step` with `before`, `name`, `context` and `after`. Discovery
+  order and identical repeats do not affect equality.
+* Match names, context keys and values exactly. TLC uses its JSON
+  representation, including arrays for sets and sequences. Array order
+  matters. SpecHike validates the state count using TLC fingerprints. If
+  distinct states have the same JSON representation, graph capture raises
+  an error to prevent a false match. Use compatible representations on
+  both sides. Equality covers these observable values within the selected
+  finite models and bounds.
+* TLC graph capture rejects `VIEW` and `SYMMETRY` because they can merge
+  distinct states. Remove those options before comparing full graphs.
+  State constraints still apply. If they exclude every initial state, the
+  completed graph is empty. Check `graph.initial_states` when a test
+  requires at least one reachable state.
+* Capture costs memory for the graph. TLC also uses a temporary file and
+  launches the bundled Java source with the JDK. Comparing two Ruby models
+  works without Java. Prefer small bounds for regression tests.
+* `result.graph` raises `SpecHike::Error` when capture was disabled or a
+  violation stopped the search early. Use `result.steps` for the
+  counterexample. The graph is excluded from `result.to_h` and CLI output.
+* Successful captures return a subclass of `SpecHike::Result` that includes
+  the graph in equality and hashing. Ruby's `Marshal` preserves immutable
+  graphs on their own or inside results. Results without a graph retain
+  the same serialization format as 0.6.0.
+
 ## Trace fixtures
 
 Use a small JSON fixture to check the same behavior in a model and in a Ruby

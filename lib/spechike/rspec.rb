@@ -56,3 +56,51 @@ RSpec::Matchers.define :match_trace do |expected|
   end
   failure_message { @difference }
 end
+
+RSpec::Matchers.define :match_state_graph do |expected|
+  match do |actual|
+    unless expected.is_a?(SpecHike::StateGraph) && actual.is_a?(SpecHike::StateGraph)
+      raise ArgumentError, "Expected two SpecHike state graphs"
+    end
+
+    expected == actual
+  end
+
+  failure_message do |actual|
+    differences = []
+    [:initial_states, :states, :transitions].each do |field|
+      left = expected.public_send(field)
+      right = actual.public_send(field)
+      missing = left - right
+      unexpected = right - left
+      if field == :transitions && (change = changed_target(missing, unexpected))
+        differences << change
+      else
+        differences << describe_difference("missing", field, missing) unless missing.empty?
+        differences << describe_difference("unexpected", field, unexpected) unless unexpected.empty?
+      end
+    end
+    differences.join("\n")
+  end
+
+  def changed_target(missing, unexpected)
+    targets = unexpected.to_h { |edge| [[edge.before, edge.name, edge.context], edge.after] }
+    missing.each do |edge|
+      target = targets[[edge.before, edge.name, edge.context]]
+      next unless target
+
+      return "missing transitions (#{missing.size}), unexpected transitions (#{unexpected.size})\n" \
+             "#{edge.name}#{edge.context.inspect} from #{edge.before.inspect}\n" \
+             "expected target #{edge.after.inspect}, got #{target.inspect}"
+    end
+    nil
+  end
+
+  def describe_difference(kind, field, entries)
+    example = entries.first
+    if field == :transitions
+      example = "#{example.before.inspect} --#{example.name}#{example.context.inspect}--> #{example.after.inspect}"
+    end
+    "#{kind} #{field.to_s.tr('_', ' ')} (#{entries.size}), first #{example}"
+  end
+end

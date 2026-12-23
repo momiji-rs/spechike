@@ -9,6 +9,7 @@ Buy(i) ==
     /\ ~Guard \/ stock > 0
     /\ stock' = stock - 1
     /\ orders' = orders \cup {i}
-Next == (\E i \in 1..2 : Buy(i)) \/ UNCHANGED <<stock, orders>>
+Idle == UNCHANGED <<stock, orders>>
+Next == (\E i \in 1..2 : Buy(i)) \/ Idle
 Nonnegative == stock >= 0
 ====================================================================

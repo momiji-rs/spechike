@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+* Capture complete reachable graphs with `graph: true` on `SpecHike.explore` and `SpecHike.check`. Inspect initial states, states and labeled transitions through `result.graph` after a successful check.
+* Compare graphs with `match_state_graph` in RSpec. Report missing and unexpected transitions and show both targets when the same action leads to different states.
+* TLC graph capture uses the bundled Java source with JDK 21. Ruby exploration and graph comparison remain available without Java.
+
 ## 0.6.0
 
 * Explore finite state machines in Ruby with `SpecHike.explore`. Check the initial state and each newly reached state against named safety invariants. A failed check returns a shortest counterexample.
