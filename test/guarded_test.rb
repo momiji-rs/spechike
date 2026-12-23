@@ -6,6 +6,16 @@ require "spechike/rspec"
 class GuardedTest < Minitest::Test
   include RSpec::Matchers
 
+  def test_legacy_constructors_do_not_invent_applicability
+    result = SpecHike::ExhaustiveResult.new(1, 0, {}, {})
+    assert result.passed?
+    assert_empty result.applicable
+    assert_raises(ArgumentError) { result.invariant_covered?(:Unknown) }
+    assert_equal result, SpecHike::ExhaustiveResult.new(checked: 1, failed_cases: 0, violations: {}, counterexamples: {})
+    guarded = SpecHike.exhaustive(n: [1]) { { Never: SpecHike.when(false) { false } } }
+    assert Marshal.load(Marshal.dump(guarded)).uncovered?
+  end
+
   def test_rspec_distinguishes_applicability_from_success
     result = SpecHike.exhaustive(i: 1..3) do |i:|
       { Zero: SpecHike.when(i.zero?) { true }, All: true }

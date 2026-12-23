@@ -16,6 +16,11 @@ module SpecHike
   end
 
   ExhaustiveResult = Data.define(:checked, :failed_cases, :violations, :counterexamples, :applicable) do
+    def initialize(checked:, failed_cases:, violations:, counterexamples:, applicable: {}.freeze)
+      super(checked: checked, failed_cases: failed_cases, violations: violations,
+            counterexamples: counterexamples, applicable: applicable)
+    end
+
     def passed? = !violated? && !uncovered?
     def violated? = failed_cases.positive?
     def uncovered? = !violated? && applicable.value?(0)
