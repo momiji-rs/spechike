@@ -5,6 +5,15 @@ require "spechike/rspec"
 RSpec.describe "Stock allocation" do
   extend SpecHike::Examples
 
+  subject(:allocate) { ->(quantity) { [quantity, capacity].min } }
+  let(:capacity) { 3 }
+
+  verify "explicit builders can call example helpers" do |plan|
+    plan.domain :quantity, 0..(capacity + 1)
+    plan.observe { |quantity:| allocate.call(quantity) }
+    plan.invariant(:Capped) { |actual:, **| actual <= capacity }
+  end
+
   verify "a purchase cannot exceed the available units" do
     domain :stock, 0..4
     domain :requested, 0..6

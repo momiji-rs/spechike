@@ -602,7 +602,8 @@ the Gemfile and run `bundle install`. Load the matchers explicitly with
 
 Extend a group with `SpecHike::Examples` to turn each declarative
 [`verify` block](spec/verification_spec.rb) into a passing-or-failing example.
-Use `cover_invariant(:Fulfilled)` or `cover_transition(:Sale)` to check
+Use the explicit `do |plan|` form for access to `let`, `subject` and
+example helpers. Use `cover_invariant(:Fulfilled)` or `cover_transition(:Sale)` to check
 individual goals alongside `pass_verification`.
 
 The [stock specs](spec/stock_spec.rb) use the same fixture in two tests.

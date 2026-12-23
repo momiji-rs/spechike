@@ -140,7 +140,12 @@ module SpecHike
   module Examples
     def verify(name, **options, &declaration)
       it(name.to_s) do
-        expect(SpecHike.verify(name, **options, &declaration)).to pass_verification
+        result = if declaration && !declaration.arity.zero?
+                   SpecHike.verify(name, **options) { |plan| instance_exec(plan, &declaration) }
+                 else
+                   SpecHike.verify(name, **options, &declaration)
+                 end
+        expect(result).to pass_verification
       end
     end
   end
