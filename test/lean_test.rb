@@ -34,6 +34,13 @@ class LeanTest < Minitest::Test
     SpecHike::Lean.function(:n, body: "n < 0 ? 0 : n")
   end
 
+  def test_non_string_terms_are_invalid_before_parsing
+    [nil, 1, :n, Object.new, ["n"]].each do |value|
+      assert_raises(ArgumentError) { SpecHike::Lean.function(:n, body: value) }
+      assert_raises(ArgumentError) { clamp.prove(value) }
+    end
+  end
+
   def test_refuses_vacuous_or_malformed_proof_obligations
     assert_raises(ArgumentError) { clamp.prove("n == n") }
     assert_raises(ArgumentError) { clamp.prove("result >= 0", timeout: 0) }

@@ -11,6 +11,8 @@ module SpecHike
       attr_reader :references
 
       def initialize(parameters, text)
+        raise ArgumentError, "Expected a string expression" unless text.is_a?(String)
+
         @references = []
         @parameters = parameters
         case Ripper.sexp(text)
