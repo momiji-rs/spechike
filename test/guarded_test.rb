@@ -16,6 +16,21 @@ class GuardedTest < Minitest::Test
     assert Marshal.load(Marshal.dump(guarded)).uncovered?
   end
 
+  def test_unmarshaled_results_preserve_immutable_evidence
+    result = SpecHike.exhaustive(n: [1]) { { Absent: SpecHike.when(false) { true } } }
+    copy = Marshal.load(Marshal.dump(result))
+    assert_raises(FrozenError) { copy.applicable["Absent"] = 1 }
+    assert_raises(FrozenError) { copy.applicable.clear }
+    assert_raises(SpecHike::MissingCoverage) { copy.verify! }
+    failed = SpecHike.exhaustive(n: [[1]]) { { Valid: false } }
+    payload = [failed, failed.counterexamples]
+    restored, shared = Marshal.load(Marshal.dump(payload))
+    assert_equal failed, restored
+    assert_raises(FrozenError) { restored.violations.clear }
+    assert_raises(FrozenError) { restored.counterexamples.fetch("Valid").fetch(:n).clear }
+    refute shared.frozen?
+  end
+
   def test_rspec_distinguishes_applicability_from_success
     result = SpecHike.exhaustive(i: 1..3) do |i:|
       { Zero: SpecHike.when(i.zero?) { true }, All: true }

@@ -54,6 +54,14 @@ module SpecHike
       name, inputs = counterexamples.first
       "#{name} violated for #{Exhaustive.describe(inputs)} (#{failed_cases}/#{checked} cases failed)"
     end
+
+    private
+
+    def marshal_dump = deconstruct_keys(nil)
+
+    def marshal_load(fields)
+      initialize(**Ractor.make_shareable(fields, copy: true))
+    end
   end
 
   class Exhaustive
