@@ -41,10 +41,12 @@ begin
   tlc = report.check("tla", File.join(__dir__, "Stock.tla"), config: File.join(__dir__, "safe.cfg"), graph: true)
   report.compare("agreement", ruby.graph, tlc.graph)
   report.conform("shop", tlc.graph) { Shop.new }
-  if ENV["SPECHIKE_TEST_LEAN"] == "1"
-    report.prove("remaining stock over all integers", inventory, "result >= 0").verify!
-    report.prove("exact sale", inventory, "result == stock - demand",
-                 given: "stock >= demand && demand >= 0", witness: [2, 1]).verify!
+  if (directory = ARGV[1])
+    nonnegative = report.prove("remaining stock over all integers", inventory, "result >= 0").verify!
+    exact = report.prove("exact sale", inventory, "result == stock - demand",
+                         given: "stock >= demand && demand >= 0", witness: [2, 1]).verify!
+    File.write(File.join(directory, "Nonnegative.lean"), nonnegative.source)
+    File.write(File.join(directory, "Exact.lean"), exact.source)
   end
   report.verify!
 ensure
