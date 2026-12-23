@@ -1,8 +1,32 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "open3"
 
 class VerificationTest < Minitest::Test
+  def test_rspec_examples_fail_on_violated_and_uncovered_rules
+    source = <<~RUBY
+      require "spechike/rspec"
+
+      RSpec.describe "guards" do
+        extend SpecHike::Examples
+        verify "impossible" do
+          domain :n, 1..2
+          invariant(:Zero, when: ->(n:) { n.zero? }) { true }
+        end
+        verify "false" do
+          domain :n, 1..2
+          invariant(:Even) { |n:| n.even? }
+        end
+      end
+    RUBY
+    log, status = Open3.capture2e(RbConfig.ruby, "-Ilib", "-rrspec/autorun", "-e", source)
+    assert_equal 1, status.exitstatus, log
+    assert_match(/2 examples, 2 failures/, log)
+    assert_match(/Uncovered invariants: Zero/, log)
+    assert_match(/Even violated/, log)
+  end
+
   def test_observe_once_per_combination_and_record_the_same_counts_as_the_core
     seen = []
     report = SpecHike::Report.new
