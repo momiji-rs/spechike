@@ -35,6 +35,30 @@ class LeanIntegrityTest < Minitest::Test
     assert status.success?, output
   end
 
+  def test_cleanup_after_the_launcher_exits
+    Dir.mktmpdir do |dir|
+      tool = File.join(dir, "lean")
+      marker = File.join(dir, "survivor")
+      f = SpecHike::Lean.function(:x, body: "x")
+      run = lambda do |code|
+        File.write(tool, <<~SH)
+          #!/bin/sh
+          (sleep 0.3; touch '#{marker}') &
+          echo "'specHike' does not depend on any axioms"
+          echo "SpecHike Lean 4.37.1"
+          exit #{code}
+        SH
+        File.chmod(0o700, tool)
+        f.prove("result == x", lean: tool)
+      end
+
+      assert run.call(0).proved?
+      assert_raises(SpecHike::Error) { run.call(2) }
+      sleep 0.45
+      refute File.exist?(marker)
+    end
+  end
+
   def test_prover_limits_and_incomplete_evidence
     Dir.mktmpdir do |dir|
       file = File.join(dir, "lean")

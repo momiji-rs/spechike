@@ -62,13 +62,13 @@ module SpecHike
 
         raise TimeoutError, "Lean did not finish within #{@timeout}s"
       ensure
-        if waiter&.alive?
+        if pid
           begin
             Process.kill("KILL", -pid)
           rescue Errno::ESRCH
-            # The process can exit between the deadline and the signal.
+            # The group may have exited with its leader.
           end
-          waiter.join
+          waiter&.join
         end
       end
     end
