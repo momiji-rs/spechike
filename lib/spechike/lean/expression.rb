@@ -8,7 +8,10 @@ module SpecHike
       Term = Data.define(:source, :evaluate)
       COMPARISONS = { :== => "=", :!= => "≠", :< => "<", :> => ">", :<= => "≤", :>= => "≥" }.freeze
 
+      attr_reader :references
+
       def initialize(parameters, text)
+        @references = []
         @parameters = parameters
         case Ripper.sexp(text)
         in [:program, [node]]
@@ -27,6 +30,7 @@ module SpecHike
           index = @parameters.index(name.to_sym)
           raise ArgumentError, "Unknown input #{name}" unless index
 
+          @references << name.to_sym
           term("x#{index}") { |inputs| inputs.fetch(index) }
         in [:paren, [inner]]
           integer(inner)
