@@ -184,9 +184,61 @@ class StateGraphTest < Minitest::Test
     assert_same result.graph, result.with(status: :passed).graph
   end
 
+  def test_graph_snapshots_caller_owned_sets_and_shared_transition_endpoints
+    state = { "orders" => [1] }
+    action = +"Buy"
+    context = { "ids" => [1] }
+    edge = SpecHike::Step.new(action, context, state, state)
+    initial = Set[state]
+    states = Set[state]
+    transitions = Set[edge]
+    captured = SpecHike::StateGraph.new(initial, states, transitions)
+    key = { captured => :found }
+
+    initial.clear
+    states.clear
+    transitions.clear
+    state["orders"] << 2
+    context["ids"] << 3
+    action.replace("Return")
+
+    node = captured.states.first
+    step = captured.transitions.first
+    assert_equal({ "orders" => [1] }, node)
+    assert_same node, captured.initial_states.first
+    assert_same node, step.before
+    assert_same node, step.after
+    assert_equal "Buy", step.name
+    assert_equal({ "ids" => [1] }, step.context)
+    assert_raises(FrozenError) { step.context["ids"].clear }
+    assert_equal :found, key[captured]
+  end
+
+  def test_graph_capture_leaves_model_string_metadata_mutable
+    metadata = []
+    label = +"Waiting"
+    label.instance_variable_set(:@metadata, metadata)
+    result = SpecHike.explore(initial: { phase: label }, invariants: { Valid: ->(**) { true } }, graph: true) do |step, **state|
+      step.call(label, state, phase: label)
+    end
+
+    metadata << :updated
+    label.replace("Done")
+    step = result.graph.transitions.first
+    assert_equal "Waiting", step.name
+    assert_equal "Waiting", step.before["phase"]
+    assert_equal "Waiting", step.context["phase"]
+    assert Ractor.shareable?(result.graph)
+  end
+
   def test_graph_with_keeps_nested_states_immutable
     states = Set[{ "orders" => [1] }]
     copy = graph.with(initial_states: states, states: states)
+    assert_same copy, copy.with
+    orders = states.first.fetch("orders")
+    states.clear
+    orders << 3
+    assert_same copy.initial_states.first, copy.states.first
     assert_raises(FrozenError) { copy.states.first.fetch("orders") << 2 }
     assert_includes copy.initial_states, { "orders" => [1] }
   end
