@@ -138,6 +138,20 @@ end
 
 module SpecHike
   module Examples
+    def prove(name, claim: nil, on: :instance, given: nil, witness: nil, **types, &block)
+      require "spechike/lean/expectation"
+      raise ArgumentError, "Provide one claim or proof block" unless claim.nil? != block.nil?
+      raise ArgumentError, "Unknown method scope" unless %i[instance class].include?(on)
+
+      it("proves #{name}") do
+        target = on == :class ? described_class.public_method(name) : described_class.public_instance_method(name)
+        function = Lean.from_method(target, **types)
+        receiver = on == :class ? "described_class" : "subject"
+        predicate = claim || Lean::Expectation.read(block, target, receiver)
+        function.prove(predicate, given: given, witness: witness).verify!
+      end
+    end
+
     def verify(name, **options, &declaration)
       it(name.to_s) do
         result = if declaration && !declaration.arity.zero?

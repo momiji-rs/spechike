@@ -45,6 +45,8 @@ jobs:
           COVERAGE: ${{ matrix.os == 'ubuntu-latest' && matrix.ruby == '3.4' && '1' || '0' }}
         run: bundle exec rake test
       - run: bundle exec rspec
+        env:
+          SPECHIKE_TEST_LEAN: ${{ matrix.os == 'ubuntu-latest' && matrix.ruby == '3.4' && '1' || '0' }}
       - name: Check Ruby, TLC, implementation conformance and Lean proofs
         if: matrix.os == 'ubuntu-latest' && matrix.ruby == '3.4'
         run: |

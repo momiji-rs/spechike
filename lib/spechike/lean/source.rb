@@ -66,6 +66,7 @@ module SpecHike
       end
 
       def self.matches?(compiled, target)
+        target[5] = target[5].sub(/<top \(required\)>$|<main>$/, "<compiled>") if target[9] == :block
         count = 0
         visit = lambda do |sequence|
           count += 1 if sequence.first_lineno == target[8] && sequence.to_a == target
