@@ -46,6 +46,15 @@ RSpec::Matchers.define :cover_invariant do |name|
   end
 end
 
+RSpec::Matchers.define :cover_transition do |name|
+  match { |result| result.transition_covered?(name) }
+  failure_message { "expected a reachable transition matching #{name}" }
+  failure_message_when_negated do |result|
+    path = result.transition_coverage.fetch(name.to_s).steps.map(&:name).join(" -> ")
+    "unexpected transition #{name} (#{path})"
+  end
+end
+
 RSpec::Matchers.define :cover_state do |name|
   match { |result| result.covered?(name) }
   failure_message { |result| "expected #{name} to be reached in #{result.distinct_states} distinct states" }

@@ -2,8 +2,11 @@
 
 module SpecHike
   class Explorer
-    def initialize(initial, invariants, max_states, max_transitions, graph:, cover:)
-      @edges = Set.new if graph
+    def initialize(initial, invariants, max_states, max_transitions, graph:, cover:, cover_transitions:)
+      @capture = graph
+      @transition_goals = checks(cover_transitions, "transition goal") unless cover_transitions.nil?
+      # Keep BFS emission order for shortest witnesses, including revisits.
+      @edges = {} if graph || @transition_goals
       @max_states = positive_limit(:max_states, max_states)
       @max_transitions = positive_limit(:max_transitions, max_transitions)
       @transitions = 0
@@ -30,13 +33,14 @@ module SpecHike
 
       return @outcome if @outcome
 
-      graph = StateGraph.new(Set[@initial], @queue.to_set, @edges) if @edges
-      return Result.passed(@parents.size, graph: graph) unless @goals
+      graph = StateGraph.new(Set[@initial], @queue, @edges.keys) if @capture
+      return Result.passed(@parents.size, graph: graph) unless @goals || @transition_goals
 
-      coverage = @goals.to_h { |name, predicate| [name, measure(name, predicate)] }.freeze
-      status = coverage.values.all?(&:reached?) ? :passed : :uncovered
-      CapturedResult.new(status: status, distinct_states: @parents.size, invariant: nil,
-                         states: [], steps: [], graph: graph, coverage: coverage)
+      states = @goals&.to_h { |name, predicate| [name, measure(name, predicate)] }
+      edges = @transition_goals&.to_h { |name, predicate| [name, measure_edges(name, predicate)] }
+      complete = [states, edges].compact.all? { |goals| goals.values.all?(&:reached?) }
+      CapturedResult.new(status: complete ? :passed : :uncovered, distinct_states: @parents.size, invariant: nil,
+                         states: [], steps: [], graph: graph, coverage: states, transition_coverage: edges)
     ensure
       @owner = nil
     end
@@ -114,7 +118,7 @@ module SpecHike
 
       after = @parents[after]&.after || @initial if seen
       edge = Step.new(action, context, before, after)
-      @edges&.add(edge)
+      @edges[edge] = true if @edges
       return if seen
       raise Error, "State limit #{@max_states} exceeded" if @parents.size >= @max_states
 
@@ -134,8 +138,23 @@ module SpecHike
       CoverageGoal.new(count, first, first && path_to(first).freeze)
     end
 
+    def measure_edges(name, predicate)
+      first = nil
+      count = @edges.each_key.count do |edge|
+        next false unless boolean(name, predicate.call(edge))
+
+        first ||= edge
+        true
+      end
+      steps = path_to(first.before).push(first).freeze if first
+      CoverageGoal.new(count, first&.after, steps)
+    end
+
     def evaluate(name, predicate, fields)
-      verdict = predicate.call(**fields)
+      boolean(name, predicate.call(**fields))
+    end
+
+    def boolean(name, verdict)
       return verdict if verdict.equal?(true) || verdict.equal?(false)
 
       raise ArgumentError, "#{name} must return true or false"
@@ -170,7 +189,9 @@ module SpecHike
 
   private_constant :Explorer
 
-  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, graph: false, cover: nil, &expand)
-    Explorer.new(initial, invariants, max_states, max_transitions, graph: graph, cover: cover).run(&expand)
+  def self.explore(initial:, invariants:, max_states: 10_000, max_transitions: 100_000, graph: false,
+                   cover: nil, cover_transitions: nil, &expand)
+    Explorer.new(initial, invariants, max_states, max_transitions, graph: graph,
+                 cover: cover, cover_transitions: cover_transitions).run(&expand)
   end
 end

@@ -43,19 +43,11 @@ module SpecHike
       @captured_graph || raise(Error, "Run verification with graph: true to capture the state graph")
     end
 
-    def coverage
-      raise Error, "A violation stops exploration before coverage is complete" if violated?
+    def coverage = goals(:coverage, "cover")
+    def transition_coverage = goals(:transition_coverage, "cover_transitions")
 
-      @captured_coverage || raise(Error, "Run exploration with cover: to collect coverage")
-    end
-
-    def covered?(name)
-      unless name.is_a?(String) || name.is_a?(Symbol)
-        raise ArgumentError, "Expected a string or symbol coverage goal name"
-      end
-
-      coverage.fetch(name.to_s) { raise ArgumentError, "Unknown coverage goal #{name.inspect}" }.reached?
-    end
+    def covered?(name) = reached?(coverage, name)
+    def transition_covered?(name) = reached?(transition_coverage, name)
 
     def passed? = status == :passed
     def violated? = status == :violated
@@ -74,7 +66,13 @@ module SpecHike
       return if passed?
       return violation_message if violated?
 
-      missing = coverage.reject { |_, goal| goal.reached? }.keys
+      missing = @reports.flat_map do |kind, goals|
+        goals.filter_map do |name, goal|
+          next if goal.reached?
+
+          kind == :coverage ? name : "transition #{name}"
+        end
+      end
       "Unreached coverage goals: #{missing.join(", ")} (#{distinct_states} distinct states)"
     end
 
@@ -102,60 +100,76 @@ module SpecHike
     def to_h
       super.merge(steps: steps.map(&:to_h))
     end
+
+    private
+
+    def goals(kind, keyword)
+      raise Error, "A violation stops exploration before coverage is complete" if violated?
+
+      @reports&.fetch(kind, nil) || raise(Error, "Run exploration with #{keyword}: to collect coverage")
+    end
+
+    def reached?(goals, name)
+      unless name.is_a?(String) || name.is_a?(Symbol)
+        raise ArgumentError, "Expected a string or symbol coverage goal name"
+      end
+
+      goals.fetch(name.to_s) { raise ArgumentError, "Unknown coverage goal #{name.inspect}" }.reached?
+    end
   end
 
   # Keep the native Data marshal format for results without captured data.
   class CapturedResult < Result
-    def initialize(graph:, coverage: nil, **fields)
+    def initialize(graph:, coverage: nil, transition_coverage: nil, **fields)
       if graph && !graph.is_a?(StateGraph)
         raise ArgumentError, "Expected a SpecHike state graph"
       end
 
       @captured_graph = graph
-      @captured_coverage = Ractor.make_shareable(coverage, copy: true)
+      reports = { coverage: coverage, transition_coverage: transition_coverage }.compact
+      @reports = Ractor.make_shareable(reports, copy: true)
       super(**fields)
     end
 
     def ==(other)
-      super && @captured_graph == other.captured_graph && @captured_coverage == other.captured_coverage
+      super && @captured_graph == other.captured_graph && @reports == other.reports
     end
 
     def eql?(other)
-      super && @captured_graph.eql?(other.captured_graph) && @captured_coverage.eql?(other.captured_coverage)
+      super && @captured_graph.eql?(other.captured_graph) && @reports.eql?(other.reports)
     end
 
-    def hash = [super, @captured_graph, @captured_coverage].hash
+    def hash = [super, @captured_graph, @reports].hash
 
     def to_h
-      return super unless @captured_coverage
-
-      super.merge(coverage: coverage.transform_values(&:to_h))
+      super.merge(@reports.transform_values { |goals| goals.transform_values(&:to_h) })
     end
 
     def with(**changes)
       return self if changes.empty?
       raise ArgumentError, "unknown keyword: :graph" if changes.key?(:graph)
       raise ArgumentError, "unknown keyword: :coverage" if changes.key?(:coverage)
-      if @captured_coverage && changes.fetch(:status, status) != status
+      raise ArgumentError, "unknown keyword: :transition_coverage" if changes.key?(:transition_coverage)
+      if !@reports.empty? && changes.fetch(:status, status) != status
         raise ArgumentError, "Cannot change the status of a result with coverage"
       end
 
-      self.class.new(**deconstruct_keys(nil), graph: @captured_graph, coverage: @captured_coverage, **changes)
+      self.class.new(**deconstruct_keys(nil), graph: @captured_graph, **@reports, **changes)
     end
 
     protected
 
-    attr_reader :captured_graph, :captured_coverage
+    attr_reader :captured_graph, :reports
 
     private
 
     def marshal_dump
-      [deconstruct_keys(nil), @captured_graph, @captured_coverage]
+      [deconstruct_keys(nil), @captured_graph, @reports[:coverage], @reports[:transition_coverage]]
     end
 
     def marshal_load(data)
-      fields, graph, coverage = data
-      initialize(**fields, graph: graph, coverage: coverage)
+      fields, graph, coverage, transitions = data
+      initialize(**fields, graph: graph, coverage: coverage, transition_coverage: transitions)
     end
   end
   private_constant :CapturedResult

@@ -51,6 +51,9 @@ module SpecHike
         summary[:limits] = { states: max_states, transitions: max_transitions }
         summary[:invariants] = options.fetch(:invariants).keys.map(&:to_s)
         summary[:states_covered] = result.coverage.transform_values(&:count) if options[:cover] && !result.violated?
+        if options[:cover_transitions] && !result.violated?
+          summary[:transitions_covered] = result.transition_coverage.transform_values(&:count)
+        end
         [result, summary]
       end
     end

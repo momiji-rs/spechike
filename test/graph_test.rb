@@ -46,13 +46,22 @@ class GraphTest < Minitest::Test
 
   def check_graph(graph, distances)
     result = SpecHike.explore(initial: { vertex: 0 }, invariants: { Valid: ->(vertex:) { VERTICES.include?(vertex) } },
-                              graph: true, cover: GOALS) do |step, vertex:|
+                              graph: true, cover: GOALS,
+                              cover_transitions: { Return: ->(edge) { edge.after["vertex"].zero? } }) do |step, vertex:|
       graph[vertex].each { |to| step.call(:Move, { vertex: to }) }
     end
     expected = EDGES.select { |from, to| distances[from].finite? && graph[from].include?(to) }
     actual = result.graph.transitions.map { |edge| [edge.before["vertex"], edge.after["vertex"]] }
     assert_equal expected.sort, actual.sort, graph.inspect
-    assert_equal distances.all?(&:finite?), result.passed?, graph.inspect
+    returns = expected.select { |_, to| to.zero? }
+    goal = result.transition_coverage.fetch("Return")
+    assert_equal returns.size, goal.count, graph.inspect
+    if returns.empty?
+      assert_nil goal.steps
+    else
+      assert_equal returns.map { |from, _| distances[from] + 1 }.min, goal.steps.size, graph.inspect
+    end
+    assert_equal distances.all?(&:finite?) && returns.any?, result.passed?, graph.inspect
     result.coverage
   end
 
