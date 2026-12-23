@@ -8,6 +8,10 @@ module SpecHike
       module_function
 
       def read(block, target, receiver)
+        unless target.parameters.all? { |kind, _| kind == :req }
+          raise ArgumentError, "Use claim: for keyword methods"
+        end
+
         text = Source.extract(block, :block)
         case Ripper.sexp("proof #{text}")
         in [:program, [[:method_add_block, _, [:do_block | :brace_block, params, body]]]]
