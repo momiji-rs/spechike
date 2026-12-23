@@ -1,8 +1,24 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "spechike/rspec"
 
 class GuardedTest < Minitest::Test
+  include RSpec::Matchers
+
+  def test_rspec_distinguishes_applicability_from_success
+    result = SpecHike.exhaustive(i: 1..3) do |i:|
+      { Zero: SpecHike.when(i.zero?) { true }, All: true }
+    end
+    expect(result).to cover_invariant(:All)
+    expect(result).not_to cover_invariant("Zero")
+    failure = RSpec::Expectations::ExpectationNotMetError
+    assert_match(/Zero.*3 input/, assert_raises(failure) { expect(result).to cover_invariant(:Zero) }.message)
+    assert_match(/All.*3 input/, assert_raises(failure) { expect(result).not_to cover_invariant(:All) }.message)
+    assert_match(/Uncovered/, assert_raises(failure) { expect(result).to pass_verification }.message)
+    assert_raises(ArgumentError) { expect(result).not_to cover_invariant(:Typo) }
+  end
+
   def test_mixed_assertions_and_lazy_evaluation
     seen = []
     result = SpecHike.exhaustive(n: -2..2) do |n:|

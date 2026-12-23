@@ -37,6 +37,15 @@ RSpec::Matchers.define :pass_verification do
   failure_message { |result| result.failure_message }
 end
 
+RSpec::Matchers.define :cover_invariant do |name|
+  match { |result| result.invariant_covered?(name) }
+  failure_message { |result| "expected #{name} to apply to at least one of #{result.checked} input combinations" }
+
+  failure_message_when_negated do |result|
+    "expected #{name} to be inapplicable, applied to #{result.applicable.fetch(name.to_s)} input combinations"
+  end
+end
+
 RSpec::Matchers.define :cover_state do |name|
   match { |result| result.covered?(name) }
   failure_message { |result| "expected #{name} to be reached in #{result.distinct_states} distinct states" }
