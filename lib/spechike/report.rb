@@ -77,6 +77,15 @@ module SpecHike
       end
     end
 
+    def conform(name, graph, **options, &factory)
+      record(name, "conformance") do
+        result = SpecHike.conform(graph, **options, &factory)
+        [result, { status: result.passed? ? "passed" : "mismatch", complete: result.passed?,
+                   checked: result.checked, total: result.total, mismatch: result.mismatch&.to_s,
+                   steps: result.steps.map(&:name) }]
+      end
+    end
+
     def replay(name, source, &block)
       record(name, "replay") do
         events = SpecHike.replay(source, &block)
