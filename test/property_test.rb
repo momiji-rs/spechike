@@ -50,6 +50,7 @@ class PropertyTest < Minitest::Test
     assert row.model.violated?
     assert_equal "violated", evidence("Weak")[:model][:status]
     assert_equal "blocked", evidence("Weak")[:implementation][:status]
+    refute @report.to_h[:checks]["Weak"][:complete]
     refute @report.passed?
     assert_raises(SpecHike::VerificationFailure) { row.verify! }
   end
@@ -78,7 +79,10 @@ class PropertyTest < Minitest::Test
   def test_empty_guard_domain_and_failed_finite_check_remain_visible
     assert check(:Never, given: "paid > 10").exhaustive.uncovered?
     assert_equal "uncovered", evidence("Never")[:exhaustive][:status]
-    assert check(:Bad, "result > 0").exhaustive.violated?
+    row = check(:Bad, "result > 0")
+    assert row.exhaustive.violated?
+    refute row.passed?
+    assert @report.to_h[:checks]["Bad"][:complete]
     assert_equal "violated", evidence("Bad")[:exhaustive][:status]
     refute @report.passed?
   end
@@ -102,6 +106,9 @@ class PropertyTest < Minitest::Test
       assert row.model.passed?
       assert_equal "mismatch", evidence[:implementation][:status]
       assert_match(/mismatch/, row.failure_message)
+      refute row.passed?
+      refute @report.to_h[:checks]["Conservation"][:passed]
+      assert_same row, assert_raises(SpecHike::VerificationFailure) { row.verify! }.result
       refute @report.passed?
     end
 

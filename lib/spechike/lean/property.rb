@@ -99,7 +99,10 @@ module SpecHike
                    end
           [kind, { check: key, status: status }]
         end
-        details = { status: result.passed? ? "passed" : "failed", complete: result.passed?,
+        complete = evidence.values.all? do |cell|
+          cell[:check] ? @checks.fetch(cell[:check]).fetch(:complete) : cell[:status] == "not_requested"
+        end
+        details = { status: result.passed? ? "passed" : "failed", complete: complete,
                     claim: contract.claim, given: contract.given, evidence: evidence }
         [result, details]
       end
