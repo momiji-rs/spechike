@@ -41,7 +41,7 @@ module SpecHike
         edges = @outgoing.fetch(step.before)
         raise ArgumentError, "Ambiguous action #{step.name} at one state" if edges.key?(key)
 
-        edges[key] = step
+        edges[key] = step.with(name: key.first, context: key.last)
       end
       @roots = graph.initial_states
       @total = graph.transitions.size

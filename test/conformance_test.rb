@@ -66,6 +66,17 @@ class ConformanceTest < Minitest::Test
     assert_same result, failure.result
   end
 
+  def test_manual_graph_actions_use_the_same_normalization_for_comparison_and_replay
+    edges = @graph.transitions.map do |step|
+      step.with(name: step.name.to_sym, context: step.context.transform_keys(&:to_sym))
+    end
+    graph = @graph.with(transitions: edges)
+    result = SpecHike.conform(graph) { Store.new }
+    assert result.passed?, result.failure_message
+    assert_equal 5, result.checked
+    assert graph.transitions.all? { |step| step.name.is_a?(Symbol) }
+  end
+
   def test_initial_state_and_incorrect_enabled_actions
     result = SpecHike.conform(@graph) { Store.new(0) }
     assert_match(/initial state/, result.failure_message)
