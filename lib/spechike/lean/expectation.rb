@@ -25,8 +25,10 @@ module SpecHike
       end
 
       def validate_parameters(params, names)
+        return if params.nil? && names.empty?
+
         case params
-        in [:block_var, [:params, args, nil, nil, nil, nil, nil, nil], false] if args&.map { |a| a[1] } == names
+        in [:block_var, [:params, args, nil, nil, nil, nil, nil, nil], false] if Array(args).map { |a| a[1] } == names
           return
         else
           raise ArgumentError, "Proof parameters must match the method"
@@ -52,11 +54,16 @@ module SpecHike
       end
 
       def validate_call(call, receiver, method, names)
-        case call
-        in [:method_add_arg, [:call, [:vcall, [:@ident, ^receiver, _]], [:@period, ".", _], [:@ident, ^method, _]],
-            [:arg_paren, [:args_add_block, args, false]]]
-          return if args.map { |arg| operand(arg, names) } == names
-        else
+        invocation, arguments = case call
+                                in [:method_add_arg, inner, [:arg_paren, nil]]
+                                  [inner, []]
+                                in [:method_add_arg, inner, [:arg_paren, [:args_add_block, args, false]]]
+                                  [inner, args.map { |arg| operand(arg, names) }]
+                                else
+                                  [call, []]
+                                end
+        if (invocation in [:call, [:vcall, [:@ident, ^receiver, _]], [:@period, ".", _], [:@ident, ^method, _]])
+          return if arguments == names
         end
         raise ArgumentError, "Expected #{receiver}.#{method} with the original positional arguments"
       end

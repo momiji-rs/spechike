@@ -6,6 +6,8 @@ require "spechike/lean/expectation"
 
 class LeanExpectationTest < Minitest::Test
   class Calculator
+    def self.answer = 42
+    def answer = 42
     def difference(a, b) = a - b
     def self.add(a, b) = a + b
     def self.increment(n:) = n + 1
@@ -23,6 +25,20 @@ class LeanExpectationTest < Minitest::Test
 
   def read(&block)
     SpecHike::Lean::Expectation.read(block, Calculator.instance_method(:difference), "subject")
+  end
+
+  def test_no_argument_calls_require_the_right_method_and_an_empty_block_signature
+    f = SpecHike::Lean.from_method(Calculator.method(:answer))
+    assert_equal 42, f.call
+    assert_raises(ArgumentError) { f.call(1) }
+    target = Calculator.instance_method(:answer)
+    parse = ->(&block) { SpecHike::Lean::Expectation.read(block, target, "subject") }
+    assert_equal "result == 42", parse.call { expect(subject.answer).to eq(42) }
+    assert_equal "result == 42", parse.call { || expect(subject.answer()).to eq(42) }
+    assert_raises(ArgumentError) { parse.call { |x| expect(subject.answer).to eq(42) } }
+    assert_raises(ArgumentError) { parse.call { expect(subject.answer(1)).to eq(42) } }
+    assert_raises(ArgumentError) { parse.call { expect(subject.other).to eq(42) } }
+    assert_raises(ArgumentError) { read { |a, b| expect(subject.difference).to eq(0) } }
   end
 
   def test_one_literal_expectation
@@ -71,6 +87,11 @@ class LeanExpectationTest < Minitest::Test
                           given: "given >= 0", witness: [0] * 7,
                           claim: "result == claim + on + types + lean + timeout + given + witness")
       assert proof.proved?
+    end
+
+    def test_constant_method_proofs
+      assert Group.prove(:answer, on: :class) { expect(described_class.answer()).to eq(42) }.proved?
+      assert_raises(SpecHike::ProofFailure) { Group.prove(:answer) { expect(subject.answer).to eq(41) } }
     end
 
     def test_inherited_proof_keeps_the_described_class

@@ -41,7 +41,8 @@ module SpecHike
 
       def initialize(parameters, body, types, source: nil)
         Semantics.check!
-        unless parameters.any? && parameters.uniq == parameters && parameters.all? { |name| Semantics.identifier?(name) }
+        unless (source || parameters.any?) && parameters.uniq == parameters &&
+               parameters.all? { |name| Semantics.identifier?(name) }
           raise ArgumentError, "Expected distinct parameter symbols other than result"
         end
 
