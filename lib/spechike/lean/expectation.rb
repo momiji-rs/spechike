@@ -12,7 +12,7 @@ module SpecHike
           raise ArgumentError, "Use claim: for keyword methods"
         end
 
-        text = Source.extract(block, :block)
+        text = Source.extract(block, :block).text
         case Ripper.sexp("proof #{text}")
         in [:program, [[:method_add_block, _, [:do_block | :brace_block, params, body]]]]
           body = body[1] if (body in [:bodystmt, _, nil, nil, nil])

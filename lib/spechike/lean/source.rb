@@ -3,7 +3,8 @@
 module SpecHike
   module Lean
     class Source
-      attr_reader :statements, :names, :identity, :keywords
+      Snapshot = Data.define(:text, :path, :digest)
+      attr_reader :names, :identity, :statements
 
       def initialize(target)
         unless (target.is_a?(UnboundMethod) || target.is_a?(Method)) && target.original_name == target.name
@@ -13,14 +14,14 @@ module SpecHike
         @target = target
         @names = target.parameters.map(&:last).freeze
         @keywords = target.parameters.filter_map { |kind, name| name if kind == :keyreq }.freeze
-        unless target.parameters.all? { |kind, _| %i[req keyreq].include?(kind) }
+        unless target.parameters.all? { |kind, name| %i[req keyreq].include?(kind) && name }
           raise ArgumentError, "Only required parameters are supported"
         end
 
-        @text = self.class.extract(target, :method)
+        @snapshot = self.class.extract(target, :method)
         @statements = parse.freeze
         @identity = { method: target.name.to_s, owner: target.owner.to_s,
-                      source_sha256: Digest::SHA256.hexdigest(@text) }.freeze
+                      source_sha256: Digest::SHA256.hexdigest(@snapshot.text) }.freeze
         check!
         freeze
       end
@@ -31,9 +32,12 @@ module SpecHike
                   else
                     @target.owner.public_instance_method(@target.name)
                   end
-        return if @target == current && @text == self.class.extract(current, :method)
+        raise Error, "Ruby method changed since translation" unless @target == current
+        return if Digest::SHA256.file(@snapshot.path).hexdigest == @snapshot.digest
 
-        raise Error, "Ruby method changed since translation"
+        raise ArgumentError, "Ruby source file changed since translation"
+      rescue SystemCallError
+        raise ArgumentError, "Cannot read Ruby source"
       rescue NameError
         raise Error, "Ruby method is no longer public"
       end
@@ -60,7 +64,7 @@ module SpecHike
         lines = source.lines[(first - 1)..(last - 1)]
         lines[-1] = lines.last.byteslice(0, finish)
         lines[0] = lines.first.byteslice(column..)
-        lines.join.freeze
+        Snapshot.new(lines.join.freeze, iseq.absolute_path.freeze, Digest::SHA256.hexdigest(source).freeze)
       rescue SyntaxError, SystemCallError, KeyError => e
         raise ArgumentError, "Cannot verify Ruby source (#{e.class})"
       end
@@ -79,7 +83,7 @@ module SpecHike
       private
 
       def parse
-        case Ripper.sexp(@text)
+        case Ripper.sexp(@snapshot.text)
         in [:program, [[:def, [:@ident, name, _], params, body]]]
         in [:program, [[:defs, [:var_ref, [:@kw, "self", _]], [:@period, ".", _], [:@ident, name, _], params, body]]]
         else

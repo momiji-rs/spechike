@@ -23,6 +23,7 @@ class LeanMethodTest < Minitest::Test
     def dispatch(x) = compute(x)
     def optional(x = 1) = x
     def rest(*x) = x
+    def destructured((x, y)) = x + y
     def unused(x) = (raise unless x)
     def change(x)
       x = x + 1
@@ -61,7 +62,7 @@ class LeanMethodTest < Minitest::Test
   end
 
   def test_rejects_non_pure_unsupported_and_ambiguous_sources
-    %i[state dispatch optional rest unused change rescued other dynamic].each do |name|
+    %i[state dispatch optional rest destructured unused change rescued other dynamic].each do |name|
       assert_raises(ArgumentError, name.to_s) { SpecHike::Lean.from_method(Inventory.instance_method(name), x: Integer) }
     end
     [Integer.instance_method(:+), :remaining, nil].each do |target|
@@ -83,11 +84,14 @@ class LeanMethodTest < Minitest::Test
       File.write(file, text + "using Example\n")
       assert_raises(ArgumentError) { f.call(1) }
       File.write(file, text)
+      File.delete(file)
+      assert_raises(ArgumentError) { f.call(1) }
+      assert_raises(ArgumentError) { SpecHike::Lean.from_method(SampleHike.method(:f), x: Integer) }
+      File.write(file, text)
+      assert_equal 2, f.call(1)
       SampleHike.singleton_class.remove_method(:f)
       SampleHike.define_singleton_method(:f) { |x| x - 1 }
       assert_raises(SpecHike::Error) { f.prove("result == x + 1") }
-      File.delete(file)
-      assert_raises(ArgumentError) { SpecHike::Lean.from_method(SampleHike.method(:f), x: Integer) }
     ensure
       Object.send(:remove_const, :SampleHike) if defined?(SampleHike)
     end
