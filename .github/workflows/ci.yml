@@ -54,6 +54,8 @@ jobs:
           bundle exec ruby examples/verification.rb verification/report.json verification
           lean verification/Nonnegative.lean
           lean verification/Exact.lean
+          bundle exec ruby examples/refunds.rb verification
+          for proof in verification/Refund*.lean; do lean "$proof"; done
       - name: Upload verification report
         if: always() && matrix.os == 'ubuntu-latest' && matrix.ruby == '3.4'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
