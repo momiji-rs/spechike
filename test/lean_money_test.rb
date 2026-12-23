@@ -14,6 +14,16 @@ class LeanMoneyTest < Minitest::Test
     shares == 0 ? 0 : cents / shares
   end
 
+  def self.per_unit(cents, quantity)
+    net = cents - 1
+    quantity == 0 ? 0 : net / quantity
+  end
+
+  def self.discarded(cents, quantity)
+    _unused = cents / quantity
+    cents
+  end
+
   def test_all_signs_and_rounding_boundaries
     lines = ["import Std"]
     [:/, :%, :*].each do |op|
@@ -49,6 +59,15 @@ class LeanMoneyTest < Minitest::Test
       refute identity.prove("result == a && a % b == a % b").proved?
       assert identity.prove("result == a", given: "b != 0 && a / b >= 0", witness: [1, 1]).verify!
       assert identity.prove("b == 0 || result / b == a / b").verify!
+    end
+
+    def test_unused_bindings_do_not_hide_executed_divisions
+      per_unit = SpecHike::Lean.from_method(self.class.method(:per_unit), cents: Integer, quantity: Integer)
+      assert per_unit.prove("quantity != 0 || result == 0").verify!
+      discarded = SpecHike::Lean.from_method(self.class.method(:discarded), cents: Integer, quantity: Integer)
+      assert_raises(ZeroDivisionError) { discarded.call(10, 0) }
+      refute discarded.prove("result == cents").proved?
+      assert discarded.prove("result == cents", given: "quantity > 0", witness: [0, 1]).verify!
     end
 
     def test_refunds_and_discount_remainders

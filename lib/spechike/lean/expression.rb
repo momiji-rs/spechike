@@ -69,9 +69,11 @@ module SpecHike
       private
 
       def binding_term(var, value, body)
-        binding = "let #{var} := #{value.value}; "
-        checks = body.safety.map { |check| "(#{binding}#{check})" }
-        term(body.type, "(#{binding}#{body.source})", value.safety + checks) do |inputs|
+        scope = lambda do |source|
+          source.match?(/\b#{var}\b/) ? "(let #{var} := #{value.value}; #{source})" : source
+        end
+        checks = value.safety + body.safety.map(&scope)
+        term(body.type, scope.call(body.source), checks) do |inputs|
           body.evaluate.call(inputs + [value.evaluate.call(inputs)])
         end
       end
