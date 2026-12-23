@@ -3,6 +3,7 @@
 require "spechike"
 require_relative "lean/expression"
 require_relative "lean/prover"
+require_relative "lean/semantics"
 
 module SpecHike
   class ProofFailure < VerificationFailure; end
@@ -35,9 +36,8 @@ module SpecHike
       attr_reader :parameters, :expression
 
       def initialize(parameters, body)
-        unless parameters.any? && parameters.uniq == parameters && parameters.all? do |name|
-          name.is_a?(Symbol) && name != :result && /\A[a-z][a-z0-9_]*\z/.match?(name.to_s)
-        end
+        Semantics.check!
+        unless parameters.any? && parameters.uniq == parameters && parameters.all? { |name| Semantics.identifier?(name) }
           raise ArgumentError, "Expected distinct parameter symbols other than result"
         end
 
@@ -47,6 +47,7 @@ module SpecHike
       end
 
       def call(*inputs)
+        Semantics.check!
         unless inputs.size == parameters.size && inputs.all?(Integer)
           raise ArgumentError, "Expected #{parameters.size} integer arguments"
         end
@@ -55,6 +56,7 @@ module SpecHike
       end
 
       def prove(claim, given: nil, witness: nil, lean: "lean", timeout: 10)
+        Semantics.check!
         expression = Expression.new(parameters + [:result], claim)
         predicate = expression.predicate
         raise ArgumentError, "The claim must reference result" unless expression.references.include?(:result)
@@ -70,7 +72,9 @@ module SpecHike
             dsimp only <;> omega
           #print axioms specHike
         LEAN
-        Prover.new(lean, timeout).check(source.freeze)
+        proof = Prover.new(lean, timeout).check(source.freeze)
+        Semantics.check!
+        proof
       end
 
       private
