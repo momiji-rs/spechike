@@ -51,6 +51,14 @@ class LeanExpectationTest < Minitest::Test
     assert_raises(ArgumentError) { read { |a, b| raise } }
   end
 
+  def test_signed_integer_and_boolean_operands
+    assert_equal "result == -1", read { |a, b| expect(subject.difference(a, b)).to eq(-1) }
+    assert_equal "result == true", read { |a, b| expect(subject.difference(a, b)).to eq(true) }
+    assert_equal "result == false", read { |a, b| expect(subject.difference(a, b)).to eq(false) }
+    assert_raises(ArgumentError) { read { |a, b| expect(subject.difference(a, b)).to eq(nil) } }
+    assert_raises(ArgumentError) { read { |a, b| expect(subject.difference(a, b)).to eq(-1.0) } }
+  end
+
   def test_ambiguous_examples_and_missing_keyword_dispatch
     assert_raises(ArgumentError) { Group.prove(:difference) }
     assert_raises(ArgumentError) { Group.prove(:difference, claim: "result == 0") { flunk } }

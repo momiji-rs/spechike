@@ -72,6 +72,10 @@ module SpecHike
         case node
         in [:@int, digits, _]
           digits
+        in [:unary, :-@, [:@int, digits, _]]
+          "-#{digits}"
+        in [:var_ref, [:@kw, "true" | "false" => keyword, _]]
+          keyword
         in [:var_ref, [:@ident, name, _]] if names.include?(name)
           name
         in [:binary, left, :+ | :- | :* => op, right]

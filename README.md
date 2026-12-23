@@ -450,7 +450,8 @@ end
 
 The [proof block](spec/prove_spec.rb) is parsed as a declaration. Use
 one positional call with matching names and order, then `eq` or a `be`
-comparison. `subject` identifies the described instance method.
+comparison. Zero-argument calls accept either `subject.answer` or
+`subject.answer()`. The matcher can use signed integers and Booleans. `subject` identifies the described instance method.
 Use `on: :class` and `described_class` for class methods. Use
 `claim: "result >= 0"` instead of a block for keyword methods.
 The proof does not instantiate the subject or model RSpec hooks and mocks.

@@ -4,6 +4,8 @@ require "spechike/rspec"
 require "spechike/lean/expectation"
 
 class ProofInventory
+  def deficit = -1
+  def available(stock) = stock > 0
   def remaining(stock, demand) = stock > demand ? stock - demand : 0
   def self.difference(a, b) = a - b
   def cap(claim, limit); [claim, limit].min; end
@@ -13,6 +15,14 @@ RSpec.describe ProofInventory do
   extend SpecHike::Examples
 
   if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    prove(:deficit) { expect(subject.deficit).to eq(-1) }
+    prove :available, stock: Integer, given: "stock > 0", witness: [1] do |stock|
+      expect(subject.available(stock)).to eq(true)
+    end
+    prove :available, stock: Integer, given: "stock <= 0", witness: [0] do |stock|
+      expect(subject.available(stock)).to eq(false)
+    end
+
     prove :cap, types: { claim: Integer, limit: Integer }, claim: "result <= limit", lean: "lean", timeout: 20
 
     prove :remaining, stock: Integer, demand: Integer do |stock, demand|
