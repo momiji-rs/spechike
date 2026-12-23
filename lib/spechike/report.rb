@@ -30,10 +30,7 @@ module SpecHike
     end
 
     def exhaustive(name, limit: 10_000, **domains, &block)
-      record(name, "exhaustive") do
-        result = SpecHike.exhaustive(limit: limit, **domains, &block)
-        exhaustive_summary(result, domains, limit)
-      end
+      exhaustive_domains(name, domains, limit, &block)
     end
 
     def verify(name, limit: 10_000, &declaration)
@@ -98,6 +95,15 @@ module SpecHike
     end
 
     private
+
+    def exhaustive_domains(name, domains, limit, &block)
+      record(name, "exhaustive") do
+        raise ArgumentError, "Expected a hash of domains" unless domains.is_a?(Hash)
+
+        result = Exhaustive.new(domains, limit, &block).run
+        exhaustive_summary(result, domains, limit)
+      end
+    end
 
     def exhaustive_summary(result, domains, limit)
       rows = result.applicable.to_h do |rule, count|

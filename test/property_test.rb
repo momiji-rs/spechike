@@ -47,6 +47,22 @@ class PropertyTest < Minitest::Test
     assert correct.passed?
   end
 
+  def test_limit_domain_is_independent_of_the_engine_budget
+    function = SpecHike::Lean.function(:limit, body: "limit")
+    domains = { limit: 0..2 }
+    row = @report.property(:Identity, function, "result == limit", domains: domains, limit: 3, lean: nil)
+    assert_equal 3, row.exhaustive.checked
+    assert row.passed?
+    summary = @report.to_h[:checks].fetch("Identity/exhaustive")
+    assert_equal ["limit"], summary[:domains]
+    assert_equal 3, summary[:limit]
+    assert_raises(ArgumentError) { @report.property(:Invalid, function, "result == limit", domains: [], lean: nil) }
+    assert_raises(SpecHike::Error) do
+      @report.property(:OverBudget, function, "result == limit", domains: domains, limit: 2, lean: nil)
+    end
+    refute @report.passed?
+  end
+
   def test_omitted_engines_do_not_get_credit
     row = check
     assert_nil row.proof
