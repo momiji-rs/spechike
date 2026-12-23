@@ -74,11 +74,16 @@ module SpecHike
         raise ArgumentError, "The claim must reference result" unless expression.references.include?(:result)
 
         vars = parameters.each_index.map { |i| "x#{i}" }
-        signature = vars.zip(types.values).map { |v, t| "(#{v} : #{Expression::TYPES.fetch(t)})" }.join(" ")
-        goal = "(let x#{vars.size} := #{@expression.value}; #{predicate.source})"
+        conclusion = (predicate.safety + [predicate.source]).join(" ∧ ")
+        goal = (@expression.safety + ["(let x#{vars.size} := #{@expression.value}; #{conclusion})"]).join(" ∧ ")
+        obligations = { body: @expression.safety.size, claim: predicate.safety.size, guard: 0 }
         unless given.nil? && witness.nil?
-          goal = guarded_goal(vars, goal, given, witness)
+          goal, obligations[:guard] = guarded_goal(vars, goal, given, witness)
         end
+        signature = vars.zip(types.values).map do |var, type|
+          name = goal.match?(/\b#{var}\b/) ? var : "_#{var}"
+          "(#{name} : #{Expression::TYPES.fetch(type)})"
+        end.join(" ")
         source = <<~LEAN
           import Std
           theorem specHike #{signature} : #{goal} := by
@@ -86,7 +91,7 @@ module SpecHike
           #print axioms specHike
           #eval IO.println ("SpecHike Lean " ++ Lean.versionString)
         LEAN
-        scope = Ractor.make_shareable({ claim: claim, given: given, ruby: @source&.identity,
+        scope = Ractor.make_shareable({ claim: claim, given: given, obligations: obligations, ruby: @source&.identity,
                                        inputs: types.transform_values { |type| Expression::TYPES.fetch(type) },
                                        result: Expression::TYPES.fetch(@expression.type) }, copy: true)
         warnings = expression.warnings.freeze
@@ -110,13 +115,17 @@ module SpecHike
           raise ArgumentError, "Provide a guard and one typed witness per parameter"
         end
 
-        guard = Expression.new(types).parse(given).expect(:boolean)
+        compiler = Expression.new(types)
+        guard = compiler.parse(given).expect(:boolean)
         raise ArgumentError, "Witness does not satisfy the guard" unless guard.evaluate.call(witness)
 
-        bindings = vars.zip(witness, types.values).map do |var, value, type|
+        bindings = vars.zip(witness, types.values, parameters).filter_map do |var, value, type, name|
+          next unless compiler.references.include?(name)
+
           "let #{var} : #{Expression::TYPES.fetch(type)} := #{value}; "
         end.join
-        "(#{bindings}#{guard.source}) ∧ (#{guard.source} → #{goal})"
+        checked = "(#{bindings}#{guard.source}) ∧ (#{guard.source} → #{goal})"
+        [(guard.safety + [checked]).join(" ∧ "), guard.safety.size]
       end
     end
 

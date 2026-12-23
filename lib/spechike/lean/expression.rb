@@ -4,11 +4,15 @@ require "ripper"
 
 module SpecHike
   module Lean
-    Term = Data.define(:type, :source, :evaluate) do
+    Term = Data.define(:type, :source, :evaluate, :safety) do
       def expect(expected)
         raise ArgumentError, "Expected #{expected}, got #{type}" unless type == expected
 
         self
+      end
+
+      def requiring(condition)
+        safety.map { |check| "(#{condition} → #{check})" }
       end
 
       def value
@@ -62,7 +66,9 @@ module SpecHike
       private
 
       def binding_term(var, value, body)
-        term(body.type, "(let #{var} := #{value.value}; #{body.source})") do |inputs|
+        binding = "let #{var} := #{value.value}; "
+        checks = body.safety.map { |check| "(#{binding}#{check})" }
+        term(body.type, "(#{binding}#{body.source})", value.safety + checks) do |inputs|
           body.evaluate.call(inputs + [value.evaluate.call(inputs)])
         end
       end
@@ -90,10 +96,19 @@ module SpecHike
           compile(inner)
         in [:unary, :-@, inner]
           arg = compile(inner).expect(Integer)
-          term(Integer, "(-#{arg.source})") { |inputs| -arg.evaluate.call(inputs) }
+          term(Integer, "(-#{arg.source})", arg.safety) { |inputs| -arg.evaluate.call(inputs) }
         in [:unary, :!, inner]
           arg = compile(inner).expect(:boolean)
-          term(:boolean, "(¬ #{arg.source})") { |inputs| !arg.evaluate.call(inputs) }
+          term(:boolean, "(¬ #{arg.source})", arg.safety) { |inputs| !arg.evaluate.call(inputs) }
+        in [:call, inner, [:@period, ".", _], [:@ident, "abs", _]]
+          arg = compile(inner).expect(Integer)
+          term(Integer, "(Int.ofNat (Int.natAbs #{arg.source}))", arg.safety) { |inputs| arg.evaluate.call(inputs).abs }
+        in [:call, [:array, [a, b]], [:@period, ".", _], [:@ident, "min" | "max" => op, _]]
+          left = compile(a).expect(Integer)
+          right = compile(b).expect(Integer)
+          term(Integer, "(#{op} #{left.source} #{right.source})", left.safety + right.safety) do |inputs|
+            [left.evaluate.call(inputs), right.evaluate.call(inputs)].public_send(op)
+          end
         in [:binary, left, op, right]
           combine(compile(left), op, compile(right))
         in [:if, test, [yes], [:else, [no]]]
@@ -102,7 +117,8 @@ module SpecHike
           condition = compile(test).expect(:boolean)
           positive = compile(yes)
           negative = compile(no).expect(positive.type)
-          term(positive.type, "(if #{condition.source} then #{positive.source} else #{negative.source})") do |inputs|
+          checks = condition.safety + positive.requiring(condition.source) + negative.requiring("¬ #{condition.source}")
+          term(positive.type, "(if #{condition.source} then #{positive.source} else #{negative.source})", checks) do |inputs|
             branch = condition.evaluate.call(inputs) ? positive : negative
             branch.evaluate.call(inputs)
           end
@@ -117,11 +133,19 @@ module SpecHike
         when :"&&", :"||"
           left.expect(:boolean)
           conjunction = op == :"&&"
-          return term(:boolean, "(#{left.source} #{conjunction ? "∧" : "∨"} #{right.source})") do |inputs|
+          checks = left.safety + right.requiring(conjunction ? left.source : "¬ #{left.source}")
+          return term(:boolean, "(#{left.source} #{conjunction ? "∧" : "∨"} #{right.source})", checks) do |inputs|
             first = left.evaluate.call(inputs)
             first == conjunction ? right.evaluate.call(inputs) : first
           end
-        when :+, :-
+        when :/, :%
+          left.expect(Integer)
+          operation = op == :/ ? "Int.fdiv" : "Int.fmod"
+          checks = left.safety + right.safety + ["(#{right.source} ≠ (0 : Int))"]
+          return term(Integer, "(#{operation} #{left.source} #{right.source})", checks) do |inputs|
+            left.evaluate.call(inputs).public_send(op, right.evaluate.call(inputs))
+          end
+        when :+, :-, :*
           left.expect(Integer)
           type = Integer
           symbol = op
@@ -133,13 +157,13 @@ module SpecHike
             @warnings << "Trivial comparison with identical operands"
           end
         end
-        term(type, "(#{left.value} #{symbol} #{right.value})") do |inputs|
+        term(type, "(#{left.value} #{symbol} #{right.value})", left.safety + right.safety) do |inputs|
           left.evaluate.call(inputs).public_send(op, right.evaluate.call(inputs))
         end
       end
 
-      def term(type, source, &evaluate)
-        Term.new(type, source.freeze, evaluate.freeze)
+      def term(type, source, safety = [], &evaluate)
+        Term.new(type, source.freeze, evaluate.freeze, safety.map(&:freeze).freeze)
       end
     end
     private_constant :Expression
