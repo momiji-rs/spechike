@@ -134,7 +134,7 @@ from the generated scenario, including the buyer ID for each action.
 - The search checks the initial state, then visits new states breadth first.
   The first violation returns a shortest path by number of actions. Transition
   order and invariant declaration order break ties. An initial violation has
-  zero steps. A passing run visits every reachable state and retains no trace.
+  zero steps. A passing run visits every reachable state. By default it retains no trace.
 - State identity uses Ruby hash equality for keys in the visited set.
   Normalize unordered collections, as the example sorts the order IDs.
   Include every fact that affects future actions or checks in the state.
@@ -151,6 +151,53 @@ This checks safety properties of the supplied model. It does not check
 liveness, detect deadlocks or establish that a separate application implements
 every transition. Use [scenario replay](#stateful-replay) to check a concrete
 execution against the model.
+
+### Require a state to be reachable (POC)
+
+A stock guard can appear safe when there is only one buyer. To exercise
+the guard, require a state where stock has run out and another buyer can
+still try to order.
+
+```ruby
+require "spechike/rspec"
+
+buyers = [1, 2]
+result = SpecHike.explore(
+  initial: { stock: 1, orders: [] },
+  invariants: { Nonnegative: ->(stock:, **) { stock >= 0 } },
+  cover: { AnotherBuyer: ->(stock:, orders:) { stock.zero? && (buyers - orders).any? } }
+) do |step, stock:, orders:|
+  next if stock.zero?
+
+  (buyers - orders).each do |id|
+    step.call(:Buy, { stock: stock - 1, orders: (orders + [id]).sort }, i: id)
+  end
+end
+
+result.verify!
+goal = result.coverage.fetch("AnotherBuyer")
+p goal.count             # 2
+p goal.steps.map(&:name) # ["Buy"]
+```
+
+In [RSpec](spec/coverage_spec.rb), use `expect(result).to pass_verification`
+for all checks or `expect(result).to cover_state(:AnotherBuyer)` for a
+single goal. Change `buyers` to `[1]` and the invariant still holds, but
+`result.status` is `:uncovered` and `verify!` raises
+`SpecHike::MissingCoverage` naming the unmet goal. A missing goal has
+count zero and `nil` for both `state` and `steps`.
+
+- Each goal must return a boolean. After a complete Ruby exploration,
+  SpecHike evaluates each goal once per distinct state, including the
+  initial state. Repeated transitions and self-loops do not inflate counts.
+- Each reached goal records the first matching state and a shortest path
+  to it. An initial match has an empty path. This works without `graph: true`.
+- Safety violations take precedence. A counterexample stops the search
+  and has no coverage report. Asking about an undeclared goal raises an
+  error, including in a negated expectation.
+
+A witness demonstrates one path within the chosen bounds. Other paths
+may never reach the same state.
 
 ### Explore a TLA+ model
 

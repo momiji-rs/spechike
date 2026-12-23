@@ -1,0 +1,115 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require "spechike/rspec"
+
+class CoverageTest < Minitest::Test
+  include RSpec::Matchers
+
+  def explore(goals, **options)
+    SpecHike.explore(initial: { n: 0 }, invariants: { Safe: ->(n:) { n >= 0 } },
+                     cover: goals, **options) do |step, n:|
+      step.call(:Stay, { n: n })
+      step.call(:Next, { n: n + 1 }) if n < 3
+      step.call(:Skip, { n: 2 }, distance: 2) if n.zero?
+      step.call(:Back, { n: 0 }) if n == 3
+    end
+  end
+
+  def test_counts_distinct_states_and_keeps_a_shortest_witness_without_a_graph
+    visited = []
+    later_state = lambda do |n:|
+      visited << n
+      n >= 2
+    end
+    result = explore({ Start: ->(n:) { n.zero? }, Later: later_state, End: ->(n:) { n == 3 } })
+    assert_same result, result.verify!
+    assert_equal [0, 1, 2, 3], visited
+    assert_empty result.coverage.fetch("Start").steps
+    assert_equal({ "n" => 0 }, result.coverage.fetch("Start").state)
+    later = result.coverage.fetch("Later")
+    assert_equal 2, later.count
+    assert_equal({ "n" => 2 }, later.state)
+    assert_equal %w[Skip], later.steps.map(&:name)
+    assert_equal({ "distance" => 2 }, later.steps.first.context)
+    assert_equal %w[Skip Next], result.coverage.fetch("End").steps.map(&:name)
+    assert_raises(SpecHike::Error) { result.graph }
+    assert_nil result.failure_message
+    expect(result).to pass_verification
+    expect(result).to cover_state("End")
+  end
+
+  def test_unreached_goals_fail_verification_without_a_counterexample
+    result = explore({ Low: ->(n:) { n < 0 }, Hit: ->(n:) { n > 0 }, High: ->(n:) { n >= 4 } }, graph: true)
+    assert_equal :uncovered, result.status
+    refute result.passed?
+    refute result.violated?
+    assert_nil result.violation_message
+    assert_nil result.invariant
+    assert_empty result.steps
+    assert_empty result.violated_invariants
+    assert_equal 4, result.graph.states.size
+    assert_equal 0, result.coverage.fetch("High").count
+    assert_nil result.coverage.fetch("High").state
+    assert_nil result.coverage.fetch("High").steps
+    error = assert_raises(SpecHike::MissingCoverage) { result.verify! }
+    assert_same result, error.result
+    assert_equal "Unreached coverage goals: Low, High (4 distinct states)", error.message
+    expect(result).to cover_state(:Hit)
+    expect(result).not_to cover_state(:High)
+    failure = RSpec::Expectations::ExpectationNotMetError
+    assert_equal error.message, assert_raises(failure) { expect(result).to pass_verification }.message
+    assert_match(/High.*4 distinct states/, assert_raises(failure) { expect(result).to cover_state(:High) }.message)
+    assert_match(/Unreached/, assert_raises(failure) { expect(result).to violate_invariant(:Safe) }.message)
+  end
+
+  def test_incomplete_search_does_not_run_goals
+    goals = { Hit: ->(**) { flunk "incomplete coverage" } }
+    result = explore(goals, invariants: { Small: ->(n:) { n < 2 } })
+    expect(result).to violate_invariant(:Small)
+    assert_equal result.violation_message, result.failure_message
+    assert_raises(SpecHike::Violation) { result.verify! }
+    assert_raises(SpecHike::Error) { expect(result).not_to cover_state(:Hit) }
+    assert_raises(SpecHike::Error) { explore(goals, max_states: 2) }
+    assert_raises(SpecHike::Error) { explore(goals, max_transitions: 2) }
+  end
+
+  def test_rejects_invalid_goals_and_unknown_names_even_with_negation
+    yes = ->(**) { true }
+    [false, {}, [], { "" => yes }, { a: true }, { a: yes, "a" => yes }, { a: ->(**) { 1 } }].each do |goals|
+      assert_raises(ArgumentError) { explore(goals) }
+    end
+    assert_raises(SpecHike::Error) { explore(nil).coverage }
+    assert_raises(ArgumentError) { expect(explore({ Hit: yes })).not_to cover_state(:Typo) }
+    assert_raises(ZeroDivisionError) { explore({ Goal: ->(n:) { 1 / n == 1 } }) }
+  end
+
+  def test_coverage_does_not_freeze_or_follow_caller_data
+    name = +"Start"
+    metadata = []
+    name.instance_variable_set(:@metadata, metadata)
+    result = explore({ name => ->(n:) { n.zero? } })
+    metadata << :changed
+    name.replace("Other")
+    assert Ractor.shareable?(result.coverage)
+    expect(result).to cover_state(:Start)
+  end
+
+  def test_witnesses_survive_copy_serialization_and_comparison
+    result = explore({ Hit: ->(n:) { n == 2 } }, graph: true)
+    other = explore({ Hit: ->(n:) { n == 3 } }, graph: true)
+    refute_equal result, other
+    refute result.eql?(other)
+    assert_equal 2, [result, other].uniq.size
+    assert_raises(ArgumentError) { result.with(coverage: {}) }
+    copy = Marshal.load(Marshal.dump(result)).with(status: :passed)
+    assert_equal result, copy
+    assert_equal result.hash, copy.hash
+    assert result.eql?(copy)
+    assert Ractor.shareable?(copy.coverage)
+    assert Ractor.shareable?(result.coverage)
+    assert_equal result.graph, copy.graph
+    assert_equal "Skip", JSON.parse(JSON.generate(copy.to_h)).dig("coverage", "Hit", "steps", 0, "name")
+    assert_nil explore({ Never: ->(**) { false } }).to_h.dig(:coverage, "Never", :steps)
+  end
+end

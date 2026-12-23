@@ -12,6 +12,10 @@ module SpecHike
       self
     end
 
+    def failure_message
+      violation_message if violated?
+    end
+
     def violation_message
       name, inputs = counterexamples.first
       "#{name} violated for #{Exhaustive.describe(inputs)} (#{failed_cases}/#{checked} cases failed)"

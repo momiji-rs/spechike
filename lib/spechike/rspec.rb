@@ -34,7 +34,12 @@ end
 
 RSpec::Matchers.define :pass_verification do
   match { |result| result.passed? }
-  failure_message { |result| SpecHike::Violation.new(result).message }
+  failure_message { |result| result.failure_message }
+end
+
+RSpec::Matchers.define :cover_state do |name|
+  match { |result| result.covered?(name) }
+  failure_message { |result| "expected #{name} to be reached in #{result.distinct_states} distinct states" }
 end
 
 RSpec::Matchers.define :violate_invariant do |name|
@@ -43,8 +48,10 @@ RSpec::Matchers.define :violate_invariant do |name|
   failure_message do |result|
     if result.violated?
       "expected violation of #{name}, got #{result.violated_invariants.join(", ")}"
-    else
+    elsif result.passed?
       "expected #{name} to be violated, but verification passed"
+    else
+      "expected #{name} to be violated, got #{result.failure_message}"
     end
   end
 end
