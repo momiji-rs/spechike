@@ -9,6 +9,9 @@ class LeanExpectationTest < Minitest::Test
     def difference(a, b) = a - b
     def self.add(a, b) = a + b
     def self.increment(n:) = n + 1
+    def self.options(claim, on, types, lean, timeout, given, witness)
+      claim + on + types + lean + timeout + given + witness
+    end
   end
 
   class Group
@@ -41,7 +44,35 @@ class LeanExpectationTest < Minitest::Test
     end
   end
 
+  def test_prover_configuration_is_forwarded
+    error = assert_raises(SpecHike::Error) do
+      Group.prove(:increment, on: :class, n: Integer, claim: "result == n + 1", lean: "/missing/custom-lean")
+    end
+    assert_includes error.message, "/missing/custom-lean"
+    error = assert_raises(ArgumentError) do
+      Group.prove(:difference, types: { a: Integer }, b: Integer, timeout: 0) do |a, b|
+        expect(subject.difference(a, b)).to eq(a - b)
+      end
+    end
+    assert_match(/positive timeout/, error.message)
+  end
+
+  def test_invalid_or_duplicate_types_are_rejected
+    assert_raises(ArgumentError) { Group.prove(:increment, on: :class, types: nil, claim: "result == n + 1") }
+    assert_raises(ArgumentError) do
+      Group.prove(:increment, on: :class, types: { n: Integer }, n: :boolean, claim: "result == n + 1")
+    end
+  end
+
   if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_method_parameters_can_share_names_with_proof_options
+      types = %i[claim on types lean timeout given witness].to_h { |name| [name, Integer] }
+      proof = Group.prove(:options, types: types, on: :class, timeout: 10, lean: "lean",
+                          given: "given >= 0", witness: [0] * 7,
+                          claim: "result == claim + on + types + lean + timeout + given + witness")
+      assert proof.proved?
+    end
+
     def test_example_execution_propagates_failures
       assert Group.prove(:increment, on: :class, n: Integer, claim: "result == n + 1").proved?
       assert_raises(SpecHike::ProofFailure) do

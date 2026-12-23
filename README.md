@@ -452,6 +452,12 @@ Use `on: :class` and `described_class` for class methods. Use
 `claim: "result >= 0"` instead of a block for keyword methods.
 The proof does not instantiate the subject or model RSpec hooks and mocks.
 
+Use `types:` for method parameters sharing names with proof options.
+For example, `prove :cap, types: { claim: Integer, limit: Integer },
+claim: "result <= limit", lean: "lean", timeout: 20` declares two inputs
+and configures the prover separately. Shorthand types can be mixed with
+`types:` as long as each input is declared once.
+
 ### Trust and limitations
 
 Only `:proved` passes. Lean checks the generated theorem with simplification,
