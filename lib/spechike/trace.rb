@@ -107,12 +107,13 @@ module SpecHike
 
         value.each_with_object({}) do |(key, item), copy|
           raise Error, "Expected a string or symbol key" unless key.is_a?(String) || key.is_a?(Symbol)
-          raise Error, "Duplicate trace key #{key}" if copy.key?(key.to_s)
+          name = plain && key.is_a?(String) ? String.new(key).freeze : key.to_s
+          raise Error, "Duplicate trace key #{name}" if copy.key?(name)
 
-          copy[key.to_s] = copy_value(item, depth + 1, plain: plain)
+          copy[name] = copy_value(item, depth + 1, plain: plain)
         end
       when Array then value.map { |item| copy_value(item, depth + 1, plain: plain) }
-      when String then value.dup
+      when String then plain ? String.new(value) : value.dup
       when Integer, TrueClass, FalseClass, NilClass then value
       when Float
         raise Error, "Non-finite trace number" unless value.finite?

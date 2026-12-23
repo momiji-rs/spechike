@@ -54,7 +54,7 @@ module SpecHike
         raise ArgumentError, "Expected a nonempty action, invariant or coverage goal name"
       end
 
-      name.to_s.dup.freeze
+      String.new(name.to_s).freeze
     end
 
     def checks(predicates, kind)

@@ -119,6 +119,35 @@ class CoverageTest < Minitest::Test
     expect(result).to cover_state(:Start)
   end
 
+  def test_witnesses_capture_string_content_without_caller_callbacks
+    callback = proc {}
+    text = lambda do |value|
+      string = String.new(value)
+      string.instance_variable_set(:@callback, callback)
+      string.freeze
+    end
+
+    result = SpecHike.explore(
+      initial: { text.call("phase") => text.call("start") },
+      invariants: { Valid: ->(**) { true } },
+      cover: { text.call("Done") => ->(phase:) { phase == "end" } }
+    ) do |step, phase:|
+      next unless phase == "start"
+
+      step.call(text.call("Move"), { phase: text.call("end") }, data: [{ text.call("id") => text.call("一") }])
+    end
+
+    goal = result.verify!.coverage.fetch("Done")
+    step = goal.steps.fetch(0)
+    assert_equal "Move", step.name
+    assert_equal({ "phase" => "start" }, step.before)
+    assert_equal({ "phase" => "end" }, goal.state)
+    assert_equal({ "data" => [{ "id" => "一" }] }, step.context)
+    assert Ractor.shareable?(result.coverage)
+    assert_equal result, Marshal.load(Marshal.dump(result))
+    refute callback.frozen?
+  end
+
   def test_witnesses_survive_copy_serialization_and_comparison
     result = explore({ Hit: ->(n:) { n == 2 } }, graph: true)
     other = explore({ Hit: ->(n:) { n == 3 } }, graph: true)
