@@ -27,6 +27,22 @@ class VerificationTest < Minitest::Test
     assert_match(/Even violated/, log)
   end
 
+  def test_interrupted_or_invalid_declarations_cannot_leave_a_passing_report
+    report = SpecHike::Report.new
+    report.exhaustive(:first, n: [1]) { { Valid: true } }
+    assert report.passed?
+    SpecHike.verify(:stopped, report: report) { break }
+    refute report.passed?
+    assert_equal "incomplete", report.to_h[:checks].fetch("stopped")[:status]
+    assert_raises(ArgumentError) { SpecHike.verify(:empty, report: report) {} }
+    assert_raises(ArgumentError) { SpecHike.verify(:missing, report: report) }
+    assert_raises(ArgumentError) { SpecHike.verify(:invalid, report: report) { domain :actual, [1] } }
+    %w[empty missing invalid].each do |name|
+      assert_equal "error", report.to_h[:checks].fetch(name)[:status]
+    end
+    assert_raises(SpecHike::Error) { report.verify! }
+  end
+
   def test_observe_once_per_combination_and_record_the_same_counts_as_the_core
     seen = []
     report = SpecHike::Report.new

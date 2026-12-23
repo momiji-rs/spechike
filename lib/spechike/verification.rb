@@ -2,6 +2,8 @@
 
 module SpecHike
   class Verification
+    attr_reader :domains
+
     def initialize
       @domains = {}
       @rules = {}
@@ -37,13 +39,13 @@ module SpecHike
       @rules[key] = [options[:when], claim].freeze
     end
 
-    def run(name, report, limit)
+    def run(limit)
       raise ArgumentError, "Declare at least one invariant" if @rules.empty?
 
       @domains.freeze
       @rules.freeze
       freeze
-      report.exhaustive(name, limit: limit, **@domains) do |**inputs|
+      SpecHike.exhaustive(limit: limit, **@domains) do |**inputs|
         fields = @observe ? inputs.merge(actual: @observe.call(**inputs)) : inputs
         @rules.transform_values do |condition, claim|
           guard = condition ? condition.call(**fields) : true
@@ -55,10 +57,6 @@ module SpecHike
   private_constant :Verification
 
   def self.verify(name, report: Report.new, limit: 10_000, &declaration)
-    raise ArgumentError, "Provide a verification block" unless declaration
-
-    plan = Verification.new
-    declaration.arity.zero? ? plan.instance_exec(&declaration) : declaration.call(plan)
-    plan.run(name, report, limit)
+    report.verify(name, limit: limit, &declaration)
   end
 end

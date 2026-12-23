@@ -29,18 +29,17 @@ module SpecHike
     def exhaustive(name, limit: 10_000, **domains, &block)
       record(name, "exhaustive") do
         result = SpecHike.exhaustive(limit: limit, **domains, &block)
-        rows = result.applicable.to_h do |rule, count|
-          [rule, { applicable: count, violations: result.violations.fetch(rule, 0) }]
-        end
-        status = if result.violated?
-                   "violated"
-                 elsif result.uncovered?
-                   "uncovered"
-                 else
-                   "passed"
-                 end
-        [result, { status: status, complete: true, checked: result.checked, failed_cases: result.failed_cases,
-                   domains: domains.keys.map(&:to_s), limit: limit, invariants: rows }]
+        exhaustive_summary(result, domains, limit)
+      end
+    end
+
+    def verify(name, limit: 10_000, &declaration)
+      record(name, "exhaustive") do
+        raise ArgumentError, "Provide a verification block" unless declaration
+
+        plan = Verification.new
+        declaration.arity.zero? ? plan.instance_exec(&declaration) : declaration.call(plan)
+        exhaustive_summary(plan.run(limit), plan.domains, limit)
       end
     end
 
@@ -94,6 +93,21 @@ module SpecHike
     end
 
     private
+
+    def exhaustive_summary(result, domains, limit)
+      rows = result.applicable.to_h do |rule, count|
+        [rule, { applicable: count, violations: result.violations.fetch(rule, 0) }]
+      end
+      status = if result.violated?
+                 "violated"
+               elsif result.uncovered?
+                 "uncovered"
+               else
+                 "passed"
+               end
+      [result, { status: status, complete: true, checked: result.checked, failed_cases: result.failed_cases,
+                 domains: domains.keys.map(&:to_s), limit: limit, invariants: rows }]
+    end
 
     def model_summary(result, captured)
       summary = { status: result.status.to_s, complete: !result.violated?, distinct_states: result.distinct_states }
