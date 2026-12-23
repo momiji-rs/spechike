@@ -11,7 +11,7 @@ Check finite inputs and state machines in Ruby, explore TLA+ models with TLC and
 
 Install the gem with `gem install spechike`. Ruby 3.2 or later is enough for
 finite input checks, Ruby state exploration and replay. Only TLC requires Java.
-The optional [integer prover](#prove-an-integer-function) uses Lean 4.
+The optional [typed prover](#prove-an-integer-function) uses Lean 4.
 SpecHike has no runtime gem dependencies.
 
 | Question | Operation | Scope of a successful check |
@@ -19,7 +19,7 @@ SpecHike has no runtime gem dependencies.
 | Does each rule hold whenever it applies? | `exhaustive` or `verify` | Every applicable case in the declared domains, at least one per rule |
 | Can a safety property fail? | `explore` or TLC via `check` | Reachable states of the specified finite model, subject to its assumptions |
 | Does an implementation follow the model? | `conform` | Initial states and one shortest prefix plus each reachable edge |
-| Is an integer property universal? | `Lean.function(...).prove` | All mathematical integers satisfying its guard in the translated expression |
+| Is a property universal? | `Lean.function` or `Lean.from_method`, then `prove` | All inputs of the declared types satisfying the guard in the translation |
 
 ### Check finite inputs in Ruby
 
@@ -386,24 +386,120 @@ remaining.prove("result == stock - demand", given: "stock >= demand && demand >=
                 witness: [2, 1]).verify!
 ```
 
-The built-in Ruby parser reads a single restricted expression. The same
-tree produces an executable function and a Lean theorem over `Int`.
-Supported terms include decimal integers, parameters, parentheses, unary
-minus, addition, subtraction and ternaries. Predicates use integer
-comparisons, `&&` and `||`. A claim must mention `result`. Guards require
-a concrete satisfying witness in parameter order. The theorem checks both
-the witness and the implication. Invalid expressions raise `ArgumentError`.
+The built-in Ruby parser produces a typed term with an evaluator, a Lean
+expression and safety conditions. Parameters default to `Integer`. Use
+`types: { active: :boolean, lines: [Integer] }` to declare Booleans and
+arrays of integers. A claim must mention `result`. Supply a satisfying
+`witness:` in parameter order for every `given:` guard. The theorem checks
+the witness and the guarded conclusion.
 
-Only `:proved` passes. SpecHike runs Lean's `omega` tactic and checks the
-axiom report against `propext`, `Classical.choice` and `Quot.sound`.
-An `:unproved` goal fails `verify!` with `SpecHike::ProofFailure` and does
-not by itself establish a counterexample. Missing tools, timeouts and
-unexpected diagnostics raise errors. Pass `lean:` for a trusted executable
-or `timeout:` to change the ten-second deadline.
+| Ruby subset | Meaning in the theorem |
+| --- | --- |
+| Decimal integers, unary minus, `+`, `-`, `*`, `abs`, `[a, b].min` and `.max` | Mathematical integers, suitable for amounts in cents |
+| Integer `/` and `%` | Floor division and remainder with Ruby signs. Each executed divisor must be nonzero |
+| Comparisons, `true`, `false`, `!`, `&&`, `\|\|`, ternary and two-branch `if` | Strict Boolean tests, short-circuit and branch-specific obligations |
+| Integer arrays, `sum`, `length`, `size`, `map`, `select`, `count` | Finite lists of arbitrary length, including empty lists and duplicates. Blocks take one fresh variable and contain one expression |
 
-The proof covers the generated mathematical expression. It relies on
-the translator, normal Ruby integer semantics and a trusted Lean installation.
-It makes no claim about arbitrary Ruby methods or a surrounding Rails service.
+For example, `cents / 2` satisfies `result * 2 + cents % 2 == cents`.
+Dropping the remainder loses a cent on odd amounts. Division inside the
+guard must be safe before assuming the guard. Division in a map must be
+safe for each executed element. Floats, decimal rounding policies and
+partial operations such as the minimum of a possibly empty list are outside
+the subset.
+
+### Prove a Ruby method
+
+Save the following in a Ruby file and run it with Ruby.
+
+```ruby
+require "spechike/lean"
+
+class Invoice
+  def self.total(lines)
+    lines.map { |cents| cents * 2 }.sum
+  end
+end
+
+total = SpecHike::Lean.from_method(Invoice.method(:total), lines: [Integer])
+total.prove("result == lines.sum * 2").verify!
+```
+
+On MRI, pass a public `Method` or `UnboundMethod` from a UTF-8 file.
+Declare every required positional and keyword parameter. `call` takes
+values in signature order and evaluates the translation. A method may
+assign fresh locals once and finish with a supported expression.
+SpecHike recompiles the file and compares the method's instruction sequence
+to the loaded definition. It checks again after Lean finishes. Unsupported
+syntax, state access, helpers, aliases, dynamic definitions and stale
+source raise errors.
+
+For RSpec, `extend SpecHike::Examples` after requiring `spechike/rspec`.
+
+```ruby
+RSpec.describe Inventory do
+  extend SpecHike::Examples
+
+  prove :remaining, stock: Integer, demand: Integer do |stock, demand|
+    expect(subject.remaining(stock, demand)).to be >= 0
+  end
+end
+```
+
+The [proof block](spec/prove_spec.rb) is parsed as a declaration. Use
+one positional call with matching names and order, then `eq` or a `be`
+comparison. `subject` identifies the described instance method.
+Use `on: :class` and `described_class` for class methods. Use
+`claim: "result >= 0"` instead of a block for keyword methods.
+The proof does not instantiate the subject or model RSpec hooks and mocks.
+
+### Trust and limitations
+
+Only `:proved` passes. Lean checks the generated theorem with simplification,
+`omega`, `grind` and list induction. SpecHike checks the reported axioms
+against `propext`, `Classical.choice` and `Quot.sound`. An `:unproved` goal
+fails `verify!` with `SpecHike::ProofFailure`. A failed tactic alone does
+not establish a counterexample. Identical operands in reflexive comparisons
+produce a warning. This catches only simple tautologies.
+
+Use a trusted Lean executable on a POSIX host. `lean:` selects the binary.
+`timeout:` changes the ten-second deadline for its process group. SpecHike
+also limits CPU time, output to 1 MiB and Linux address space to 8 GiB.
+Missing tools, timeouts and unexpected diagnostics raise errors.
+
+The guarantee depends on the translator, MRI source inspection, ordinary
+core operations, stable code and a trusted Lean installation. SpecHike
+rejects detectable core replacements and files using refinements. Use a
+clean process without runtime instrumentation that changes semantics.
+The proof covers the translated definition under the declared types and
+guard. Dynamic dispatch elsewhere, mutable application state, resource
+exhaustion and a surrounding Rails workflow remain outside its scope.
+
+### Track one property across engines
+
+```ruby
+require "spechike/lean"
+
+balance = SpecHike::Lean.function(:paid, :refunded, body: "paid - refunded")
+report = SpecHike::Report.new
+row = report.property(:Conservation, balance, "result + refunded == paid",
+                      domains: { paid: 0..5, refunded: 0..5 })
+row.verify!
+p report.to_h[:checks]["Conservation"][:evidence]
+```
+
+The [refund example](examples/refunds.rb) adds `model:` and `implementation:`.
+Each projected state supplies all input symbols and `:result`. Each must
+meet the guard, match the translated output and satisfy the same claim.
+Finite input checks skip out-of-guard inputs and require at least one
+applicable case. Conformance replays the captured graph only after the
+model passes. A failed model leaves requested conformance `blocked`.
+Omitted checks are `not_requested`. Use `lean: nil` explicitly for finite
+checks without a proof. Every requested check must pass for the row to pass.
+
+Run `mkdir -p verification && bundle exec ruby examples/refunds.rb verification`
+to export three Lean files and a JSON report. Recheck a theorem with
+`lean verification/RefundConservation.lean`. Each row links to its own
+finite counts, proof and model or implementation checks when requested.
 
 ## Verification reports
 
@@ -425,8 +521,12 @@ Use unique check names with `exhaustive`, `explore`, `check`, `compare`,
 Invalid or duplicate names fail the report and appear in `rejected`, preserving earlier results.
 Completion and success are separate. For example, a complete search can
 miss a required goal. Bounds and assumptions are caller-supplied metadata.
-Reports include names, counts and statuses. Keep names and scope safe to
-publish. Inputs, state payloads and generated proof text stay out of JSON.
+Reports include names, counts and statuses. Proofs also record parameter
+and result types, claim and guard text, safety obligation counts, warnings,
+Lean version and theorem digest. Method proofs include the owner, name
+and source digest. Keep this metadata safe to publish. Case inputs,
+state payloads and generated proof text stay out of JSON. Exported Lean
+files contain witness literals.
 
 ## Trace fixtures
 
