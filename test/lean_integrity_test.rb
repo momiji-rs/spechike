@@ -35,6 +35,29 @@ class LeanIntegrityTest < Minitest::Test
     assert status.success?, output
   end
 
+  def test_rejects_replacements_of_evaluator_operations
+    ["Array#fetch", "Array#+", "Kernel#public_send", "Integer#public_send", "Array#public_send"].each do |label|
+      type, operation = label.split("#")
+      code = <<~CODE
+        f = SpecHike::Lean.function(:n, body: "n + 1")
+        #{type}.prepend(Module.new do
+          def #{operation}(*args, &block)
+            value = super
+            value == 7 ? 0 : value
+          end
+        end)
+        begin
+          f.call(7)
+          abort "accepted #{label}"
+        rescue SpecHike::Error => e
+          abort e.message unless e.message.include?("##{operation}")
+        end
+      CODE
+      output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+      assert status.success?, output
+    end
+  end
+
   def test_cleanup_after_the_launcher_exits
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")

@@ -4,9 +4,9 @@ module SpecHike
   module Lean
     module Semantics
       OPERATIONS = {
-        Integer => %i[+ - -@ * / % abs == != > >= < <= <=> to_s],
-        TrueClass => %i[& | == != ! to_s], FalseClass => %i[& | == != ! to_s],
-        Array => %i[map select count sum min max length size == != all? join]
+        Integer => %i[+ - -@ * / % abs == != > >= < <= <=> to_s public_send],
+        TrueClass => %i[& | == != ! to_s public_send], FalseClass => %i[& | == != ! to_s public_send],
+        Array => %i[fetch + map select count sum min max length size == != all? join public_send]
       }.freeze
 
       module_function
@@ -15,7 +15,9 @@ module SpecHike
         OPERATIONS.each do |type, names|
           names.each do |name|
             method = type.public_instance_method(name)
-            owner = if %i[! !=].include?(name) || (name == :== && [TrueClass, FalseClass].include?(type))
+            owner = if name == :public_send
+                      Kernel
+                    elsif %i[! !=].include?(name) || (name == :== && [TrueClass, FalseClass].include?(type))
                       BasicObject
                     else
                       type
