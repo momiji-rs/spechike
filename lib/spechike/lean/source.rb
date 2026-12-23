@@ -6,10 +6,14 @@ module SpecHike
       Snapshot = Data.define(:text, :path, :digest)
       attr_reader :names, :identity, :statements
 
-      def initialize(target)
-        unless (target.is_a?(UnboundMethod) || target.is_a?(Method)) && target.original_name == target.name
-          raise ArgumentError, "Expected an unaliased Ruby method"
+      def initialize(target, name)
+        if target.is_a?(Module) && (name.is_a?(Symbol) || name.is_a?(String))
+          @lookup = target
+          target = @lookup.instance_method(name)
+        elsif !target.is_a?(Method) || !name.nil?
+          raise ArgumentError, "Pass a bound method or a lookup class and instance method name"
         end
+        raise ArgumentError, "Expected an unaliased Ruby method" unless target.original_name == target.name
 
         @target = target
         @names = target.parameters.map(&:last).freeze
@@ -20,7 +24,7 @@ module SpecHike
 
         @snapshot = self.class.extract(target, :method)
         @statements = parse.freeze
-        @identity = { method: target.name.to_s, owner: target.owner.to_s,
+        @identity = { method: target.name.to_s, owner: target.owner.to_s, lookup_class: @lookup&.to_s,
                       source_sha256: Digest::SHA256.hexdigest(@snapshot.text) }.freeze
         check!
         freeze
@@ -30,7 +34,7 @@ module SpecHike
         current = if @target.is_a?(Method)
                     @target.receiver.public_method(@target.name)
                   else
-                    @target.owner.public_instance_method(@target.name)
+                    @lookup.public_instance_method(@target.name)
                   end
         raise Error, "Ruby method changed since translation" unless @target == current
         return if Digest::SHA256.file(@snapshot.path).hexdigest == @snapshot.digest

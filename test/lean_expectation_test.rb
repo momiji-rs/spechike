@@ -73,6 +73,14 @@ class LeanExpectationTest < Minitest::Test
       assert proof.proved?
     end
 
+    def test_inherited_proof_keeps_the_described_class
+      child = Class.new(Calculator)
+      group = Class.new(Group) { define_method(:described_class) { child } }
+      proof = group.prove(:difference, a: Integer, b: Integer, claim: "result == a - b")
+      assert_equal child.to_s, proof.scope[:ruby][:lookup_class]
+      assert_equal Calculator.to_s, proof.scope[:ruby][:owner]
+    end
+
     def test_example_execution_propagates_failures
       assert Group.prove(:increment, on: :class, n: Integer, claim: "result == n + 1").proved?
       assert_raises(SpecHike::ProofFailure) do

@@ -47,7 +47,7 @@ class LeanMethodTest < Minitest::Test
   end
 
   def remaining
-    SpecHike::Lean.from_method(Inventory.instance_method(:remaining), demand: Integer, stock: Integer)
+    SpecHike::Lean.from_method(Inventory, :remaining, demand: Integer, stock: Integer)
   end
 
   def allowed
@@ -78,13 +78,27 @@ class LeanMethodTest < Minitest::Test
 
   def test_rejects_non_pure_unsupported_and_ambiguous_sources
     %i[state dispatch optional rest destructured unused change rescued other dynamic].each do |name|
-      assert_raises(ArgumentError, name.to_s) { SpecHike::Lean.from_method(Inventory.instance_method(name), x: Integer) }
+      assert_raises(ArgumentError, name.to_s) { SpecHike::Lean.from_method(Inventory, name, x: Integer) }
     end
     [Integer.instance_method(:+), :remaining, nil].each do |target|
       assert_raises(ArgumentError) { SpecHike::Lean.from_method(target) }
     end
-    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(Inventory.instance_method(:hidden), x: Integer) }
-    assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory.instance_method(:remaining), stock: Integer) }
+    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(Inventory, :hidden, x: Integer) }
+    assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory, :remaining, stock: Integer) }
+  end
+
+  def test_inherited_methods_are_bound_to_the_requested_lookup_class
+    child = Class.new(Inventory)
+    types = { stock: Integer, demand: Integer }
+    target = child.instance_method(:remaining)
+    assert_raises(ArgumentError) { SpecHike::Lean.from_method(target, **types) }
+    f = SpecHike::Lean.from_method(child, :remaining, **types)
+    assert_equal 2, f.call(3, 1)
+    child.define_method(:remaining) { |stock, demand| stock + demand }
+    assert_equal 4, child.new.remaining(3, 1)
+    assert_raises(SpecHike::Error) { f.call(3, 1) }
+    assert_raises(SpecHike::Error) { f.prove("result >= 0") }
+    assert_equal 2, remaining.call(3, 1)
   end
 
   def test_rejects_stale_disk_source_refinements_and_method_replacement

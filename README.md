@@ -424,7 +424,10 @@ total = SpecHike::Lean.from_method(Invoice.method(:total), lines: [Integer])
 total.prove("result == lines.sum * 2").verify!
 ```
 
-On MRI, pass a public `Method` or `UnboundMethod` from a UTF-8 file.
+On MRI, pass a bound public `Method` from a UTF-8 file. For an instance
+method use `SpecHike::Lean.from_method(Inventory, :remaining, stock: Integer,
+demand: Integer)`. This keeps the lookup class available for checking
+inherited methods. A bare `UnboundMethod` loses that information and is rejected.
 Declare every required positional and keyword parameter. `call` takes
 values in signature order and evaluates the translation. A method may
 assign fresh locals once and finish with a supported expression.

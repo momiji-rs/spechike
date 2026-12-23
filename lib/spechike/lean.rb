@@ -152,8 +152,8 @@ module SpecHike
       end
     end
 
-    def self.from_method(target, **types)
-      source = Source.new(target)
+    def self.from_method(target, name = nil, **types)
+      source = Source.new(target, name)
       raise ArgumentError, "Declare every method parameter" unless (source.names - types.keys).empty?
 
       Function.new(source.names, nil, types, source: source)
