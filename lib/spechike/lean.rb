@@ -122,9 +122,9 @@ module SpecHike
       private
 
       def valid?(values)
-        values.is_a?(Array) && values.size == types.size && types.values.zip(values).all? do |type, value|
+        Semantics.plain_array?(values) && values.size == types.size && types.values.zip(values).all? do |type, value|
           if type == INTEGERS
-            value.instance_of?(Array) && value.singleton_methods.empty? && value.all? { |v| Integer === v }
+            Semantics.plain_array?(value) && value.all? { |v| Integer === v }
           elsif type == Integer
             Integer === value
           else

@@ -35,6 +35,19 @@ module SpecHike
         type
       end
 
+      def plain_array?(value)
+        return false unless Kernel.instance_method(:instance_of?).bind_call(value, Array)
+
+        singleton = Kernel.instance_method(:singleton_class).bind_call(value)
+        chain = Module.instance_method(:ancestors).bind_call(singleton)
+        return false unless chain.first.equal?(singleton) && chain.drop(1) == Array.ancestors
+        return false unless Module.instance_method(:instance_methods).bind_call(singleton, false).empty?
+        return false unless Module.instance_method(:private_instance_methods).bind_call(singleton, false).empty?
+
+        public_method = Module.instance_method(:public_method_defined?)
+        OPERATIONS.fetch(Array).all? { |name| public_method.bind_call(singleton, name) }
+      end
+
       def identifier?(name)
         return false unless name.is_a?(Symbol) && name != :result && /\A[a-z][a-z0-9_]*\z/.match?(name.to_s)
 
