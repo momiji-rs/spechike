@@ -165,6 +165,41 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_scalar_type_predicates_cannot_admit_ill_typed_inputs
+    code = <<~'CODE'
+      integer = SpecHike::Lean.function(:n, body: "n")
+      boolean = SpecHike::Lean.function(:n, types: { n: :boolean }, body: "n")
+      sum = SpecHike::Lean.function(:n, types: { n: [Integer] }, body: "n.sum")
+      def Integer.===(value) = Float === value || super
+      [TrueClass, FalseClass].each do |type|
+        type.prepend(Module.new { def equal?(other) = 7 == other || super })
+      end
+      abort unless integer.call(5) == 5 && sum.call([2, 3]) == 5
+      abort unless boolean.call(true) && !boolean.call(false)
+      [[integer, 1.5], [boolean, 7], [sum, [1.5]]].each do |function, value|
+        begin
+          function.call(value)
+          abort "accepted an ill-typed input"
+        rescue ArgumentError
+        end
+      end
+      begin
+        integer.prove("result > 0", given: "n > 0", witness: [1.5], lean: "/missing")
+        abort "accepted an ill-typed witness"
+      rescue ArgumentError
+      end
+      report = SpecHike::Report.new
+      begin
+        report.property(:Invalid, integer, "result > 0", domains: { n: [1.5] }, lean: nil)
+        abort "accepted an ill-typed property"
+      rescue ArgumentError
+        abort if report.passed?
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_replaced_proc_call_cannot_change_the_identity_function
     code = <<~'CODE'
       identity = SpecHike::Lean.function(:n, body: "n")

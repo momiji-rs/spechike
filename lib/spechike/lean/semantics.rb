@@ -11,6 +11,7 @@ module SpecHike
       end
       private_class_method :native
 
+      INSTANCE_OF = native(Kernel, :instance_of?)
       BOUND = native(Kernel, :public_method)
       INSTANCE = native(Module, :public_instance_method)
       RECEIVER = native(Method, :receiver)
@@ -18,6 +19,7 @@ module SpecHike
       UNBIND = native(Method, :unbind)
       EQUALITY = native(UnboundMethod, :==)
 
+      def self.exact_type?(value, type) = INSTANCE_OF.bind_call(value, type)
       def self.receiver(target) = RECEIVER.bind_call(target)
       def self.method_name(target) = NAME.bind_call(target)
       def self.unbind(target) = UNBIND.bind_call(target)
@@ -61,7 +63,7 @@ module SpecHike
       end
 
       def plain_array?(value)
-        return false unless Kernel.instance_method(:instance_of?).bind_call(value, Array)
+        return false unless Lookup.exact_type?(value, Array)
 
         singleton = Kernel.instance_method(:singleton_class).bind_call(value)
         ancestors = Module.instance_method(:ancestors)

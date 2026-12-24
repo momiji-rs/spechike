@@ -124,11 +124,11 @@ module SpecHike
       def valid?(values)
         Semantics.plain_array?(values) && values.size == types.size && types.values.zip(values).all? do |type, value|
           if type == INTEGERS
-            Semantics.plain_array?(value) && value.all? { |v| Integer === v }
+            Semantics.plain_array?(value) && value.all? { |v| Lookup.exact_type?(v, Integer) }
           elsif type == Integer
-            Integer === value
+            Lookup.exact_type?(value, Integer)
           else
-            true.equal?(value) || false.equal?(value)
+            Lookup.exact_type?(value, TrueClass) || Lookup.exact_type?(value, FalseClass)
           end
         end
       end
