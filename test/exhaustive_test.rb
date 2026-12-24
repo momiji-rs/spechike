@@ -163,6 +163,13 @@ class ExhaustiveTest < Minitest::Test
     assert_equal({ flag: nil }, result.counterexamples.fetch("enabled"))
   end
 
+  def test_overridden_hash_iteration_cannot_change_the_counterexample
+    input = { n: 5 }
+    def input.each_pair = yield(:n, 0)
+    result = SpecHike.exhaustive(input: [input]) { |input:| { Zero: input.fetch(:n).zero? } }
+    assert_equal({ input: { n: 5 } }, result.counterexamples["Zero"])
+  end
+
   def test_rejects_empty_runs_and_invalid_domains
     assert_raises(ArgumentError) { SpecHike.exhaustive(x: [0]) }
     assert_raises(ArgumentError) { SpecHike.exhaustive { flunk } }

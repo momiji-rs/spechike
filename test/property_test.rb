@@ -139,6 +139,37 @@ class PropertyTest < Minitest::Test
     assert_equal :actions, row.implementation.mismatch
   end
 
+  def test_hash_overrides_cannot_rewrite_model_or_implementation_snapshots
+    actual = { n: 5, result: 0 }
+    def actual.each_with_object(*) = { "n" => 0, "result" => 0 }
+    def actual.each_pair = yield(:n, 0)
+    identity = SpecHike::Lean.function(:n, body: "n")
+    model = { initial: actual, project: ->(**fields) { fields }, transitions: ->(*) {} }
+    options = { domains: { n: [0] }, lean: nil, model: model }
+    model_row = @report.property(:Model, identity, "result == 0", **options)
+    assert model_row.model.violated?
+    assert_equal 5, model_row.model.states.first.fetch("n")
+
+    model[:initial] = { n: 0, result: 0 }
+    adapter = Struct.new(:snapshot, :enabled_actions)
+    row = @report.property(:Replay, identity, "result == 0", **options, implementation: ->(*) { adapter.new(actual, []) })
+    assert row.model.passed?
+    assert_equal :state, row.implementation.mismatch
+    assert_equal 5, row.implementation.actual.fetch("n")
+    refute actual.frozen?
+  end
+
+  def test_hash_overrides_cannot_substitute_finite_domains_or_their_labels
+    domains = { n: [5] }
+    def domains.map = [[:n, [0]]]
+    def domains.keys = [:other]
+    identity = SpecHike::Lean.function(:n, body: "n")
+    row = @report.property(:Inputs, identity, "result == 0", domains: domains, lean: nil)
+    assert row.exhaustive.violated?
+    assert_equal({ n: 5 }, row.exhaustive.counterexamples["Inputs"])
+    assert_equal ["n"], @report.to_h.dig(:checks, "Inputs/exhaustive", :domains)
+  end
+
   def test_limit_domain_is_independent_of_the_engine_budget
     function = SpecHike::Lean.function(:limit, body: "limit")
     domains = { limit: 0..2 }

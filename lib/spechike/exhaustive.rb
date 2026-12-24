@@ -163,7 +163,9 @@ module SpecHike
         end
 
         copy = Hash.new(snapshot(value.default, depth, copies))
-        value.each_pair { |key, item| copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies) }
+        Hash.instance_method(:each_pair).bind_call(value) do |key, item|
+          copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies)
+        end
         copy.freeze
       when Array then Array.instance_method(:map).bind_call(value) { |v| snapshot(v, depth, copies) }.freeze
       when String then value.dup.freeze
