@@ -18,9 +18,10 @@ module SpecHike
       File.expand_path(ENV.fetch("TLC_JAR") { File.join(cache, "spechike", "tla2tools-#{VERSION}.jar") })
     end
 
-    def verified_sha256!(file)
+    def verified_sha256!(file, snapshot: nil)
       raise Error, "TLC JAR missing at #{file}. Run spechike install or set TLC_JAR." unless File.file?(file)
-      digest = Digest::SHA256.file(file).hexdigest
+      FileUtils.cp(file, snapshot) if snapshot
+      digest = Digest::SHA256.file(snapshot || file).hexdigest
       raise Error, "SHA-256 mismatch for TLC #{VERSION} at #{file}" unless PINNED_SHA256.include?(digest)
 
       digest
