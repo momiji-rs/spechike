@@ -783,7 +783,7 @@ The [refund example](examples/Refund.tla) checks five ordered balances of zero t
 ## TLC runtime
 
 * Run only trusted models. The temporary directory isolates output but does not sandbox specifications. Each run copies sibling `.tla` files and the selected config.
-* The explicit install command downloads [TLC 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). SpecHike checks its SHA-256 before installation and every run. The JAR is cached under `$XDG_CACHE_HOME/spechike` or `~/.cache/spechike`. Set `TLC_JAR` for an offline copy and `TLC_JAVA` for an absolute Java executable path.
+* The explicit install command downloads [TLC 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). SpecHike checks its SHA-256 before installation and every run. Upstream has replaced this release asset. Only the pinned builds from [8650790](https://github.com/tlaplus/tlaplus/commit/865079098ff49444e6e0b814adf9f88699db9d61) and [7c00e6c](https://github.com/tlaplus/tlaplus/commit/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e) are accepted. Reports include `tlc_sha256` to distinguish them. The JAR is cached under `$XDG_CACHE_HOME/spechike` or `~/.cache/spechike`. Set `TLC_JAR` for an offline copy and `TLC_JAVA` for an absolute Java executable path.
 * Each call to `SpecHike.check` starts one JVM with a 512 MiB heap and one TLC worker. The default 30-second deadline kills the JVM and raises `SpecHike::TimeoutError`. Pass `timeout: 120` for a longer check. Use a test or CI job outside the web request path.
 * Requiring the gem does not start Java or access the network. TLC is distributed separately.
 

@@ -59,11 +59,12 @@ module SpecHike
       end
     end
 
-    def check(name, model, config:, **options)
+    def check(name, model, config:, jar: Jar.path, **options)
       record(name, "tlc") do
-        result = SpecHike.check(model, config: config, **options)
+        digest = Jar.verified_sha256!(jar)
+        result = SpecHike.check(model, config: config, jar: jar, **options)
         summary = model_summary(result, options[:graph])
-        [result, summary.merge(model: File.basename(model), config: File.basename(config), tlc: Jar::VERSION)]
+        [result, summary.merge(model: File.basename(model), config: File.basename(config), tlc: Jar::VERSION, tlc_sha256: digest)]
       end
     end
 

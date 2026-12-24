@@ -112,6 +112,7 @@ class ReportTest < Minitest::Test
     graph = Stock.check(guard: true, graph: true).graph
     tlc = @report.check("stock", "examples/Stock.tla", config: "examples/safe.cfg", graph: true)
     assert_equal "safe.cfg", checks["stock"][:config]
+    assert_equal Digest::SHA256.file(SpecHike::Jar.path).hexdigest, checks["stock"][:tlc_sha256]
     assert @report.compare("same", tlc.graph, graph)
     assert @report.passed?
     refute @report.compare("different", graph, graph.with(transitions: []))
