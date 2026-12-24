@@ -128,7 +128,8 @@ module SpecHike
         domain
       when Array, Enumerator
         items = []
-        domain.each_entry do |item|
+        each = Array === domain ? Array.instance_method(:each).bind(domain) : domain.method(:each_entry)
+        each.call do |item|
           check_limit(name, items.length + 1)
           items << snapshot(item)
         end
@@ -158,7 +159,7 @@ module SpecHike
         copy = Hash.new(snapshot(value.default, depth, copies))
         value.each_pair { |key, item| copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies) }
         copy.freeze
-      when Array then value.map { |v| snapshot(v, depth, copies) }.freeze
+      when Array then Array.instance_method(:map).bind_call(value) { |v| snapshot(v, depth, copies) }.freeze
       when String then value.dup.freeze
       when Symbol, Integer, Float, TrueClass, FalseClass, NilClass then value
       else raise ArgumentError, "Unsupported input value #{value.class}"

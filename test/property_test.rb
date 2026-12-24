@@ -47,6 +47,21 @@ class PropertyTest < Minitest::Test
     assert correct.passed?
   end
 
+  def test_domain_snapshots_preserve_array_contents_despite_a_replaced_map
+    values = [1]
+    def values.map(*) = [0]
+    def values.singleton_methods(*) = []
+    function = SpecHike::Lean.function(:xs, types: { xs: [Integer] }, body: "xs.sum")
+    domain = [values]
+    def domain.each_entry = yield([0])
+    row = @report.property(:Zero, function, "result == 0", domains: { xs: domain }, lean: nil)
+    nested = @report.property(:Nested, function, "result == 0", domains: { xs: [values] }, lean: nil)
+    assert nested.exhaustive.violated?
+    assert row.exhaustive.violated?
+    assert_equal [1], row.exhaustive.counterexamples.fetch("Zero").fetch(:xs)
+    refute @report.passed?
+  end
+
   def test_limit_domain_is_independent_of_the_engine_budget
     function = SpecHike::Lean.function(:limit, body: "limit")
     domains = { limit: 0..2 }
