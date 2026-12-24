@@ -76,6 +76,32 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_altered_result_equality_cannot_certify_a_mismatched_observation
+    [[Integer, 1, 999], [TrueClass, true, false], [FalseClass, false, true], [Array, [1], [999]]].each do |type, expected, observed|
+      code = <<~CODE
+        f = SpecHike::Lean.function(:n, body: "#{expected.inspect}")
+        report = SpecHike::Report.new
+        model = { initial: { n: 1 }, transitions: ->(*) {},
+                  project: ->(n:) { { n: n, result: #{observed.inspect} } } }
+        #{type}.prepend(Module.new do
+          def eql?(other)
+            return true if self == #{expected.inspect} && other == #{observed.inspect}
+            super
+          end
+        end)
+        begin
+          report.property(:Exact, f, "result == #{expected.inspect}", domains: { n: [1] }, lean: nil, model: model)
+          abort "accepted modified #{type}#eql?"
+        rescue SpecHike::Error => e
+          abort e.message unless e.message.include?("#{type}#eql?")
+          abort "passed despite error" if report.passed?
+        end
+      CODE
+      output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+      assert status.success?, output
+    end
+  end
+
   def test_cleanup_after_the_launcher_exits
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")
