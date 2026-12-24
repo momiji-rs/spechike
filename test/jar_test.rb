@@ -12,7 +12,10 @@ class JarTest < Minitest::Test
       installed = Jar.install(target, download: ->(tmp) { IO.copy_stream(source, tmp) })
       assert_equal target, installed
       assert_equal target, Jar.install(target, download: ->(_) { flunk "unexpected download" })
-      assert_equal Jar::SHA256, Digest::SHA256.file(target).hexdigest
+      assert_equal Digest::SHA256.file(source).hexdigest, Digest::SHA256.file(target).hexdigest
+      File.open(target, "ab") { |io| io.write("altered") }
+      assert_raises(SpecHike::Error) { Jar.install(target, download: ->(_) { flunk "unexpected download" }) }
+      assert_raises(SpecHike::Error) { Jar.verify!(target) }
     end
   end
 

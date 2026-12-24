@@ -23,6 +23,13 @@ abort "Unexpected runtime dependency" unless Gem.loaded_specs.fetch("spechike").
 abort "Loaded an optional adapter" if defined?(RSpec) || defined?(Minitest) || defined?(SpecHike::Lean)
 abort "Missing Minitest adapter" unless Gem.find_files("spechike/minitest.rb").any?
 require "spechike/lean"
+require File.join(File.dirname(ARGV.fetch(0)), "refunds")
+balance = SpecHike::Lean.from_method(RefundBalance.method(:remaining), paid: Integer, refunded: Integer)
+report = SpecHike::Report.new
+report.property(:Conservation, balance, "result + refunded == paid",
+                domains: { paid: 0..5, refunded: 0..5 }, lean: nil).verify!
+abort "Unexpected proof credit" unless report.to_h[:checks]["Conservation"][:evidence][:lean][:status] == "not_requested"
+abort "Unexpected list sum" unless SpecHike::Lean.function(:xs, body: "xs.sum", types: { xs: [Integer] }).call([1, 2]) == 3
 clamp = SpecHike::Lean.function(:n, body: "n < 0 ? 0 : n")
 result = SpecHike.verify("clamp") do
   domain :n, -2..2

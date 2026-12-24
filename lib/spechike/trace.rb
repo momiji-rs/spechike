@@ -105,14 +105,16 @@ module SpecHike
           raise Error, "Model hashes must use ordinary keys and a nil default"
         end
 
-        value.each_with_object({}) do |(key, item), copy|
+        copy = {}
+        Hash.instance_method(:each_pair).bind_call(value) do |key, item|
           raise Error, "Expected a string or symbol key" unless key.is_a?(String) || key.is_a?(Symbol)
           name = plain && key.is_a?(String) ? String.new(key).freeze : key.to_s
           raise Error, "Duplicate trace key #{name}" if copy.key?(name)
 
           copy[name] = copy_value(item, depth + 1, plain: plain)
         end
-      when Array then value.map { |item| copy_value(item, depth + 1, plain: plain) }
+        copy
+      when Array then Array.instance_method(:map).bind_call(value) { |item| copy_value(item, depth + 1, plain: plain) }
       when String then plain ? String.new(value) : value.dup
       when Integer, TrueClass, FalseClass, NilClass then value
       when Float

@@ -30,10 +30,7 @@ module SpecHike
     end
 
     def exhaustive(name, limit: 10_000, **domains, &block)
-      record(name, "exhaustive") do
-        result = SpecHike.exhaustive(limit: limit, **domains, &block)
-        exhaustive_summary(result, domains, limit)
-      end
+      exhaustive_domains(name, domains, limit, &block)
     end
 
     def verify(name, limit: 10_000, &declaration)
@@ -62,11 +59,11 @@ module SpecHike
       end
     end
 
-    def check(name, model, config:, **options)
+    def check(name, model, config:, jar: Jar.path, **options)
       record(name, "tlc") do
-        result = SpecHike.check(model, config: config, **options)
+        result, digest = Runner.check_with_digest(model, config: config, jar: jar, **options)
         summary = model_summary(result, options[:graph])
-        [result, summary.merge(model: File.basename(model), config: File.basename(config), tlc: Jar::VERSION)]
+        [result, summary.merge(model: File.basename(model), config: File.basename(config), tlc: Jar::VERSION, tlc_sha256: digest)]
       end
     end
 
@@ -98,6 +95,16 @@ module SpecHike
     end
 
     private
+
+    def exhaustive_domains(name, domains, limit, zero_arity: false, &block)
+      record(name, "exhaustive") do
+        raise ArgumentError, "Expected a hash of domains" unless Hash === domains
+
+        domains = Hash.instance_method(:to_a).bind_call(domains).to_h
+        result = Exhaustive.new(domains, limit, zero_arity: zero_arity, &block).run
+        exhaustive_summary(result, domains, limit)
+      end
+    end
 
     def exhaustive_summary(result, domains, limit)
       rows = result.applicable.to_h do |rule, count|

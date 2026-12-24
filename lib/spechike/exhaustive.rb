@@ -89,9 +89,9 @@ module SpecHike
       inputs.inspect
     end
 
-    def initialize(domains, limit, &check)
+    def initialize(domains, limit, zero_arity: false, &check)
       raise ArgumentError, "Provide a block returning named invariants" unless check
-      raise ArgumentError, "Provide at least one input domain" if domains.empty?
+      raise ArgumentError, "Provide at least one input domain" if domains.empty? && !zero_arity
       raise ArgumentError, "Expected a positive integer limit" unless limit.is_a?(Integer) && limit.positive?
 
       @limit = limit
@@ -99,7 +99,7 @@ module SpecHike
       @domains = domains.map do |name, domain|
         raise ArgumentError, "Expected symbol input names" unless name.is_a?(Symbol)
 
-        [name, domain.is_a?(Proc) ? domain : values(name, domain)]
+        [name, Proc === domain ? domain : values(name, domain)]
       end
       @counts = Array.new(domains.size, 0)
       @applicable = Hash.new(0)
@@ -109,10 +109,16 @@ module SpecHike
     end
 
     def run
-      visit({})
-      raise Error, "No input combinations to check" if @counts.last.zero?
+      if @domains.empty?
+        evaluate({})
+        checked = 1
+      else
+        visit({})
+        checked = @counts.last
+      end
+      raise Error, "No input combinations to check" if checked.zero?
 
-      ExhaustiveResult.new(@counts.last, @failed_cases, @violations.freeze, @counterexamples.freeze,
+      ExhaustiveResult.new(checked, @failed_cases, @violations.freeze, @counterexamples.freeze,
                            @applicable.freeze)
     end
 
@@ -121,14 +127,23 @@ module SpecHike
     def values(name, domain)
       case domain
       when Range
-        unless domain.begin.is_a?(Integer) && domain.end.is_a?(Integer)
+        unless Kernel.instance_method(:instance_of?).bind_call(domain, Range)
+          raise ArgumentError, "Expected a plain range for #{name}"
+        end
+
+        first = Range.instance_method(:begin).bind_call(domain)
+        last = Range.instance_method(:end).bind_call(domain)
+        unless Integer === first && Integer === last
           raise ArgumentError, "Expected a finite integer range for #{name}"
         end
-        check_limit(name, domain.size)
-        domain
+
+        range = Range.new(first, last, Range.instance_method(:exclude_end?).bind_call(domain))
+        check_limit(name, range.size)
+        range
       when Array, Enumerator
         items = []
-        domain.each_entry do |item|
+        each = Array === domain ? Array.instance_method(:each).bind(domain) : domain.method(:each_entry)
+        each.call do |item|
           check_limit(name, items.length + 1)
           items << snapshot(item)
         end
@@ -156,9 +171,11 @@ module SpecHike
         end
 
         copy = Hash.new(snapshot(value.default, depth, copies))
-        value.each_pair { |key, item| copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies) }
+        Hash.instance_method(:each_pair).bind_call(value) do |key, item|
+          copy[snapshot(key, depth, copies)] = snapshot(item, depth, copies)
+        end
         copy.freeze
-      when Array then value.map { |v| snapshot(v, depth, copies) }.freeze
+      when Array then Array.instance_method(:map).bind_call(value) { |v| snapshot(v, depth, copies) }.freeze
       when String then value.dup.freeze
       when Symbol, Integer, Float, TrueClass, FalseClass, NilClass then value
       else raise ArgumentError, "Unsupported input value #{value.class}"
@@ -172,13 +189,17 @@ module SpecHike
     def visit(inputs)
       depth = inputs.size
       name, domain = @domains.fetch(depth)
-      domain = values(name, domain.call(**inputs)) if domain.is_a?(Proc)
-      @counts[depth] += domain.size
-      check_limit(name, @counts[depth])
+      domain = values(name, domain.call(**inputs)) if Proc === domain
+      expected = @counts[depth] + domain.size
+      check_limit(name, expected)
       domain.each do |value|
+        @counts[depth] += 1
+        raise Error, "Too many values yielded for #{name}" if @counts[depth] > expected
+
         row = inputs.merge(name => value)
         depth + 1 == @domains.size ? evaluate(row) : visit(row)
       end
+      raise Error, "Too few values yielded for #{name}" if @counts[depth] < expected
     end
 
     def evaluate(inputs)

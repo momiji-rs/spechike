@@ -2,16 +2,24 @@
 
 module SpecHike
   class Runner
+    def self.check_with_digest(model, config:, jar: Jar.path, java: ENV.fetch("TLC_JAVA", "java"), timeout: 30, graph: false)
+      new(jar, java, timeout, graph: graph).check_with_digest(File.expand_path(model), File.expand_path(config))
+    end
+
     def initialize(jar, java, timeout, graph: false)
       raise ArgumentError, "timeout must be finite and positive" unless timeout.to_f.finite? && timeout.to_f.positive?
 
-      @jar = Jar.verify!(jar)
+      @jar = File.expand_path(jar)
       @graph = graph
       @java = java
       @timeout = timeout.to_f
     end
 
     def check(model, config)
+      check_with_digest(model, config).first
+    end
+
+    def check_with_digest(model, config)
       name = File.basename(model)
       raise Error, "Expected a TLA+ module file" unless /\A[A-Za-z][A-Za-z0-9_]*\.tla\z/.match?(name)
       [model, config].each { |path| raise Error, "Missing file #{path}" unless File.file?(path) }
@@ -21,8 +29,10 @@ module SpecHike
           FileUtils.cp(File.join(File.dirname(model), file), dir)
         end
         FileUtils.cp(config, File.join(dir, "model.cfg"))
-        status = run(dir, File.basename(name, ".tla"))
-        parse(status, File.read(File.join(dir, "tlc.log")), dir)
+        snapshot = File.join(dir, "tlc.jar")
+        digest = Jar.verified_sha256!(@jar, snapshot: snapshot)
+        status = run(dir, File.basename(name, ".tla"), snapshot)
+        [parse(status, File.read(File.join(dir, "tlc.log")), dir), digest]
       end
     rescue SystemCallError => e
       raise Error, "Cannot run TLC with #{@java} (#{e.message})"
@@ -30,9 +40,9 @@ module SpecHike
 
     private
 
-    def run(dir, name)
+    def run(dir, name, snapshot)
       main = @graph ? File.expand_path("GraphWriter.java", __dir__) : "tlc2.TLC"
-      args = [@java, "-Xmx512m", "-XX:+UseParallelGC", "-cp", @jar, main,
+      args = [@java, "-Xmx512m", "-XX:+UseParallelGC", "-cp", snapshot, main,
               "-workers", "1", "-config", "model.cfg", "-dumpTrace", "json", "trace.json", name]
       pid = Process.spawn(*args, chdir: dir, in: :close, out: File.join(dir, "tlc.log"), err: [:child, :out])
       waiter = Process.detach(pid)

@@ -138,6 +138,30 @@ end
 
 module SpecHike
   module Examples
+    def prove(name, claim: nil, on: :instance, given: nil, witness: nil, types: {}, **options, &block)
+      require "spechike/lean/expectation"
+      raise ArgumentError, "Provide one claim or proof block" unless claim.nil? != block.nil?
+      raise ArgumentError, "Unknown method scope" unless %i[instance class].include?(on)
+
+      prover = options.slice(:lean, :timeout)
+      shorthand = options.except(:lean, :timeout)
+      raise ArgumentError, "Expected a hash of parameter types" unless types.is_a?(Hash)
+      raise ArgumentError, "Duplicate parameter types" if types.keys.intersect?(shorthand.keys)
+
+      parameters = types.merge(shorthand)
+      it("proves #{name}") do
+        target = on == :class ? Lean::Lookup.bound(described_class, name) : Lean::Lookup.public_instance(described_class, name)
+        function = if on == :class
+                     Lean.from_method(target, **parameters)
+                   else
+                     Lean.from_method(described_class, name, **parameters)
+                   end
+        receiver = on == :class ? "described_class" : "subject"
+        predicate = claim || Lean::Expectation.read(block, target, receiver)
+        function.prove(predicate, given: given, witness: witness, **prover).verify!
+      end
+    end
+
     def verify(name, **options, &declaration)
       it(name.to_s) do
         result = if declaration && !declaration.arity.zero?

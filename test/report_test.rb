@@ -10,6 +10,32 @@ class ReportTest < Minitest::Test
 
   def checks = @report.to_h.fetch(:checks)
 
+  def test_tlc_report_describes_the_snapshot_passed_to_java
+    Dir.mktmpdir do |dir|
+      jar = File.join(dir, "selected.jar")
+      target = File.join(dir, "cached.jar")
+      FileUtils.cp(SpecHike::Jar.path, target)
+      File.symlink(target, jar)
+      java = File.join(dir, "java")
+      File.write(java, <<~SH)
+        #!/bin/sh
+        set -eu
+        base=$(dirname "$0")
+        echo changed > "$base/cached.jar"
+        printf '%s' "$4" > "$base/classpath"
+        cp "$4" "$base/used.jar"
+        echo "1 states generated, 1 distinct states found, 0 states left on queue."
+        echo "Model checking completed. No error has been found."
+      SH
+      File.chmod(0o700, java)
+      result = @report.check(:stock, "examples/Stock.tla", config: "examples/safe.cfg", jar: jar, java: java)
+      assert result.passed?
+      assert_equal Digest::SHA256.file(File.join(dir, "used.jar")).hexdigest, checks["stock"][:tlc_sha256]
+      refute File.exist?(File.read(File.join(dir, "classpath")))
+      assert_raises(SpecHike::Error) { SpecHike.check("examples/Stock.tla", config: "examples/safe.cfg", jar: jar) }
+    end
+  end
+
   def test_reports_keep_only_invariant_name_text
     label = String.new("Valid")
     label.instance_variable_set(:@callback, proc { flunk })
@@ -112,6 +138,7 @@ class ReportTest < Minitest::Test
     graph = Stock.check(guard: true, graph: true).graph
     tlc = @report.check("stock", "examples/Stock.tla", config: "examples/safe.cfg", graph: true)
     assert_equal "safe.cfg", checks["stock"][:config]
+    assert_equal Digest::SHA256.file(SpecHike::Jar.path).hexdigest, checks["stock"][:tlc_sha256]
     assert @report.compare("same", tlc.graph, graph)
     assert @report.passed?
     refute @report.compare("different", graph, graph.with(transitions: []))

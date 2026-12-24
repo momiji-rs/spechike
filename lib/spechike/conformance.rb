@@ -120,7 +120,7 @@ module SpecHike
       actions = instance.enabled_actions
       raise ArgumentError, "Expected an array of enabled actions" unless actions.is_a?(Array)
 
-      actual = actions.map do |pair|
+      actual = Array.instance_method(:map).bind_call(actions) do |pair|
         raise ArgumentError, "Expected [name, context]" unless pair.is_a?(Array) && pair.size == 2
 
         action(*pair)
