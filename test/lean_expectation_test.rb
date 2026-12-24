@@ -102,6 +102,15 @@ class LeanExpectationTest < Minitest::Test
       assert_raises(SpecHike::ProofFailure) { Group.prove(:answer) { expect(subject.answer).to eq(41) } }
     end
 
+    def test_rspec_uses_native_lookup_for_class_and_instance_methods
+      child = Class.new(Calculator)
+      group = Class.new(Group) { define_method(:described_class) { child } }
+      child.define_singleton_method(:public_method) { |_| raise "unexpected public_method" }
+      child.define_singleton_method(:public_instance_method) { |_| raise "unexpected public_instance_method" }
+      assert group.prove(:answer, on: :class) { expect(described_class.answer).to eq(42) }.proved?
+      assert group.prove(:answer) { expect(subject.answer).to eq(42) }.proved?
+    end
+
     def test_inherited_proof_keeps_the_described_class
       child = Class.new(Calculator)
       group = Class.new(Group) { define_method(:described_class) { child } }

@@ -150,7 +150,7 @@ module SpecHike
 
       parameters = types.merge(shorthand)
       it("proves #{name}") do
-        target = on == :class ? described_class.public_method(name) : described_class.public_instance_method(name)
+        target = on == :class ? Lean::Lookup.bound(described_class, name) : Lean::Lookup.public_instance(described_class, name)
         function = if on == :class
                      Lean.from_method(target, **parameters)
                    else
