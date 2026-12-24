@@ -497,6 +497,11 @@ row.verify!
 p report.to_h[:checks]["Conservation"][:evidence]
 ```
 
+For a zero-argument method, pass `domains: {}` to `report.property`.
+The exhaustive check runs once with the empty argument list. A false
+claim records `{}` as its counterexample. A guard that never applies
+still fails coverage. Other functions require their declared inputs.
+
 The [refund example](examples/refunds.rb) adds `model:` and `implementation:`.
 Each projected state supplies all input symbols and `:result`. Each must
 meet the guard, match the translated output and satisfy the same claim.

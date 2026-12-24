@@ -89,9 +89,9 @@ module SpecHike
       inputs.inspect
     end
 
-    def initialize(domains, limit, &check)
+    def initialize(domains, limit, zero_arity: false, &check)
       raise ArgumentError, "Provide a block returning named invariants" unless check
-      raise ArgumentError, "Provide at least one input domain" if domains.empty?
+      raise ArgumentError, "Provide at least one input domain" if domains.empty? && !zero_arity
       raise ArgumentError, "Expected a positive integer limit" unless limit.is_a?(Integer) && limit.positive?
 
       @limit = limit
@@ -109,10 +109,16 @@ module SpecHike
     end
 
     def run
-      visit({})
-      raise Error, "No input combinations to check" if @counts.last.zero?
+      if @domains.empty?
+        evaluate({})
+        checked = 1
+      else
+        visit({})
+        checked = @counts.last
+      end
+      raise Error, "No input combinations to check" if checked.zero?
 
-      ExhaustiveResult.new(@counts.last, @failed_cases, @violations.freeze, @counterexamples.freeze,
+      ExhaustiveResult.new(checked, @failed_cases, @violations.freeze, @counterexamples.freeze,
                            @applicable.freeze)
     end
 

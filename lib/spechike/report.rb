@@ -96,11 +96,11 @@ module SpecHike
 
     private
 
-    def exhaustive_domains(name, domains, limit, &block)
+    def exhaustive_domains(name, domains, limit, zero_arity: false, &block)
       record(name, "exhaustive") do
         raise ArgumentError, "Expected a hash of domains" unless domains.is_a?(Hash)
 
-        result = Exhaustive.new(domains, limit, &block).run
+        result = Exhaustive.new(domains, limit, zero_arity: zero_arity, &block).run
         exhaustive_summary(result, domains, limit)
       end
     end

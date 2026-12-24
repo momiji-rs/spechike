@@ -77,7 +77,9 @@ module SpecHike
         contract = Lean::Contract.new(function, claim, given)
         function.check!
         label = String.new(name.to_s).freeze
-        inputs = exhaustive_domains("#{label}/exhaustive", domains, limit) { |**row| { label => contract.check(row) } }
+        inputs = exhaustive_domains("#{label}/exhaustive", domains, limit, zero_arity: function.parameters.empty?) do |**row|
+          { label => contract.check(row) }
+        end
         unless lean.nil?
           proof = prove("#{label}/lean", function, contract.claim, given: contract.given, witness: witness,
                         lean: lean, timeout: timeout)

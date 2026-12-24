@@ -10,6 +10,8 @@ class PropertyTest < Minitest::Test
     end
   end
 
+  def self.answer = 42
+
   def setup
     @report = SpecHike::Report.new
     @function = SpecHike::Lean.from_method(RefundBalance.method(:remaining), paid: Integer, refunded: Integer)
@@ -78,6 +80,34 @@ class PropertyTest < Minitest::Test
     refute @report.passed?
   end
 
+  def test_constant_property_checks_one_empty_input_and_keeps_its_counterexample
+    f = SpecHike::Lean.from_method(self.class.method(:answer))
+    row = @report.property(:Constant, f, "result == 42", domains: {}, limit: 1, lean: nil)
+    assert row.passed?
+    assert_equal 1, row.exhaustive.checked
+    assert_equal({ "Constant" => 1 }, row.exhaustive.applicable)
+    summary = @report.to_h[:checks].fetch("Constant/exhaustive")
+    assert_empty summary[:domains]
+    assert_equal 1, summary[:checked]
+    wrong = @report.property(:Wrong, f, "result == 0", domains: {}, lean: nil)
+    assert_equal({ "Wrong" => {} }, wrong.exhaustive.counterexamples)
+    assert_equal 1, wrong.exhaustive.failed_cases
+    assert @report.to_h[:checks]["Wrong"][:complete]
+    refute @report.passed?
+  end
+
+  def test_empty_signature_does_not_bypass_coverage_or_domain_checks
+    f = SpecHike::Lean.from_method(self.class.method(:answer))
+    row = @report.property(:Uncovered, f, "result == 42", domains: {}, given: "false", lean: nil)
+    assert row.exhaustive.uncovered?
+    assert_equal 1, row.exhaustive.checked
+    assert_raises(ArgumentError) { @report.property(:NoBudget, f, "result == 42", domains: {}, limit: 0, lean: nil) }
+    assert_raises(ArgumentError) { @report.property(:Extra, f, "result == 42", domains: { n: [1] }, lean: nil) }
+    assert_raises(ArgumentError) { @report.property(:Missing, @function, "result == 0", domains: {}, lean: nil) }
+    assert_raises(ArgumentError) { @report.exhaustive(:Empty) { flunk } }
+    refute @report.passed?
+  end
+
   def test_omitted_engines_do_not_get_credit
     row = check
     assert_nil row.proof
@@ -135,6 +165,16 @@ class PropertyTest < Minitest::Test
   end
 
   if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_constant_property_can_link_lean_and_observed_states
+      f = SpecHike::Lean.from_method(self.class.method(:answer))
+      model = { initial: { value: 42 }, project: ->(value:) { { result: value } }, transitions: ->(*) {} }
+      row = @report.property(:Constant, f, "result == 42", domains: {}, model: model)
+      assert row.verify!
+      assert_equal %w[passed proved passed not_requested], evidence("Constant").values.map { |cell| cell[:status] }
+      assert_equal 1, row.model.distinct_states
+      assert @report.passed?
+    end
+
     def test_complete_matrix_links_the_same_claim_to_the_replayed_graph
       row = check(lean: "lean", model: @model, implementation: @factory)
       assert_same row, row.verify!
