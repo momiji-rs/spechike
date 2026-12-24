@@ -479,16 +479,34 @@ Use a trusted Lean executable on a POSIX host. `lean:` selects the binary.
 also limits CPU time, output to 1 MiB and Linux address space to 8 GiB.
 Missing tools, timeouts and unexpected diagnostics raise errors.
 
-The guarantee depends on the translator, MRI source inspection, ordinary
-core operations, stable code and a trusted Lean installation. SpecHike
-rejects detectable core replacements. Its file-wide refinement check
-rejects `using` identifiers and string tokens, and `send` or `__send__`
-without a literal symbol target. This conservative check can reject
-unrelated code and cannot detect every dynamic activation. Use a clean
-process without refinements or instrumentation that changes semantics.
-The proof covers the translated definition under the declared types and
-guard. Dynamic dispatch elsewhere, mutable application state, resource
-exhaustion and a surrounding Rails workflow remain outside its scope.
+#### Trusted computing base
+
+Lean proves the generated theorem for the declared types and guard.
+Applying that result to Ruby requires several assumptions.
+
+- MRI loads the inspected source, reflection reports the active definition
+  and the code stays stable during verification. SpecHike compares compiled
+  instructions at translation and rechecks method identity and the file
+  digest on subsequent calls.
+- SpecHike translates the supported Ruby subset faithfully. Its evaluator
+  and contract checker rely on standard Ruby semantics. Checks for replaced
+  operations include `Proc#call` and `Hash#values_at`. Arbitrary monkey
+  patches, concurrent changes and untrusted code in the process are outside
+  the guarantee.
+- Use a trusted Lean installation and kernel. Review the exported theorem
+  and assumptions when relying on a proof. The translator and the Ruby
+  runtime remain outside the kernel's verification.
+
+Keep the process free of refinements and instrumentation that changes
+semantics. The file-wide refinement scan rejects `using` identifiers and
+string tokens, and `send` or `__send__` without a literal symbol target.
+It can reject unrelated code and cannot detect every dynamic activation.
+
+Finite checks rely on deterministic generators and callbacks. They cover
+the inputs visited, the model states reached and the observations exposed
+by the adapter. A replay also relies on a faithful projection of application
+state. A proof of a pure calculation leaves the surrounding Rails workflow,
+external effects and resource exhaustion outside its scope.
 
 ### Track one property across engines
 
