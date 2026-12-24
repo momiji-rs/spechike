@@ -3,9 +3,25 @@
 module SpecHike
   module Lean
     module Lookup
-      BOUND = Kernel.instance_method(:public_method)
-      INSTANCE = Module.instance_method(:public_instance_method)
+      def self.native(owner, name)
+        method = Module.instance_method(:instance_method).bind_call(owner, name)
+        return method if method.owner.equal?(owner) && method.original_name == name && method.source_location.nil?
 
+        raise Error, "Unsupported replacement of #{owner}##{name}"
+      end
+      private_class_method :native
+
+      BOUND = native(Kernel, :public_method)
+      INSTANCE = native(Module, :public_instance_method)
+      RECEIVER = native(Method, :receiver)
+      NAME = native(Method, :name)
+      UNBIND = native(Method, :unbind)
+      EQUALITY = native(UnboundMethod, :==)
+
+      def self.receiver(target) = RECEIVER.bind_call(target)
+      def self.method_name(target) = NAME.bind_call(target)
+      def self.unbind(target) = UNBIND.bind_call(target)
+      def self.same_definition?(left, right) = EQUALITY.bind_call(left, right)
       def self.bound(receiver, name) = BOUND.bind_call(receiver, name)
       def self.public_instance(klass, name) = INSTANCE.bind_call(klass, name)
     end

@@ -55,6 +55,43 @@ class LeanIntegrityTest < Minitest::Test
     assert status.success?, output
   end
 
+  def test_lookup_rejects_non_native_equality_before_loading
+    code = <<~'CODE'
+      UnboundMethod.prepend(Module.new { def ==(_) = true })
+      begin
+        require "spechike/lean"
+        abort "accepted non-native equality"
+      rescue SpecHike::Error => e
+        abort e.message unless e.message.include?("UnboundMethod#==")
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-e", code)
+    assert status.success?, output
+  end
+
+  def test_changed_method_equality_cannot_certify_stale_definitions
+    code = <<~'CODE'
+      require_relative "examples/refunds"
+      target = RefundBalance.method(:remaining)
+      def target.==(_) = true
+      function = SpecHike::Lean.from_method(target, paid: Integer, refunded: Integer)
+      UnboundMethod.prepend(Module.new { def ==(_) = true })
+      def RefundBalance.remaining(paid, refunded) = paid + refunded
+      abort unless RefundBalance.remaining(3, 1) == 4
+      [-> { function.call(3, 1) }, -> { function.prove("result == paid - refunded") },
+       -> { SpecHike::Lean.from_method(target, paid: Integer, refunded: Integer) }].each do |operation|
+        begin
+          operation.call
+          abort "accepted stale definition"
+        rescue SpecHike::Error => e
+          abort e.message unless e.message.include?("Ruby method changed")
+        end
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_rejects_replacements_of_evaluator_operations
     ["Array#fetch", "Array#+", "Kernel#public_send", "Integer#public_send", "Array#public_send"].each do |label|
       type, operation = label.split("#")

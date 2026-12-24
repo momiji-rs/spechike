@@ -12,11 +12,11 @@ module SpecHike
           @name = String === name ? String.instance_method(:to_sym).bind_call(name) : name
           target = current_definition
         elsif Method === target && name.nil?
-          @receiver = Method.instance_method(:receiver).bind_call(target)
-          @name = Method.instance_method(:name).bind_call(target)
-          supplied = Method.instance_method(:unbind).bind_call(target)
+          @receiver = Lookup.receiver(target)
+          @name = Lookup.method_name(target)
+          supplied = Lookup.unbind(target)
           target = current_definition
-          raise Error, "Ruby method changed before translation" unless target == supplied
+          raise Error, "Ruby method changed before translation" unless Lookup.same_definition?(target, supplied)
         else
           raise ArgumentError, "Pass a bound method or a lookup class and instance method name"
         end
@@ -38,7 +38,7 @@ module SpecHike
       end
 
       def check!
-        raise Error, "Ruby method changed since translation" unless @definition == current_definition
+        raise Error, "Ruby method changed since translation" unless Lookup.same_definition?(@definition, current_definition)
         return if Digest::SHA256.file(@snapshot.path).hexdigest == @snapshot.digest
 
         raise ArgumentError, "Ruby source file changed since translation"
@@ -90,7 +90,7 @@ module SpecHike
         if @lookup
           Lookup.public_instance(@lookup, @name)
         else
-          Lookup.bound(@receiver, @name).unbind
+          Lookup.unbind(Lookup.bound(@receiver, @name))
         end
       rescue NameError
         raise Error, "Ruby method is no longer public"
