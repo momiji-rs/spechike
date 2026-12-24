@@ -21,6 +21,10 @@ class LeanMethodTest < Minitest::Test
       active && available
     end
 
+    def self.clamp(x); if x < 0 then; 0; else; x; end; end
+    def self.empty_branch(x); if x < 0; 0; else; end; end
+    def self.side_effect(x); if x < 0; puts(x); 0; else; x; end; end
+
     def self.increment(x); x + 1; end
     def self.double(x); y = x + x; y; end
     def self.empty(x); end
@@ -62,6 +66,14 @@ class LeanMethodTest < Minitest::Test
       assert_equal target.call(3), SpecHike::Lean.from_method(target, x: Integer).call(3)
     end
     %i[empty impure].each do |name|
+      assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory.method(name), x: Integer) }
+    end
+  end
+
+  def test_semicolon_conditionals_require_one_expression_per_branch
+    f = SpecHike::Lean.from_method(Inventory.method(:clamp), x: Integer)
+    [-1, 0, 7].each { |x| assert_equal Inventory.clamp(x), f.call(x) }
+    %i[empty_branch side_effect].each do |name|
       assert_raises(ArgumentError) { SpecHike::Lean.from_method(Inventory.method(name), x: Integer) }
     end
   end
@@ -180,6 +192,12 @@ class LeanMethodTest < Minitest::Test
   end
 
   if ENV["SPECHIKE_TEST_LEAN"] == "1"
+    def test_semicolon_conditional_proof_and_counterclaim
+      f = SpecHike::Lean.from_method(Inventory.method(:clamp), x: Integer)
+      assert f.prove("result >= 0").proved?
+      refute f.prove("result > 0").proved?
+    end
+
     def test_method_proofs_and_counterclaims
       proof = remaining.prove("result >= 0").verify!
       assert_equal "remaining", proof.scope[:ruby][:method]

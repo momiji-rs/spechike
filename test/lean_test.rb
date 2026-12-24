@@ -74,6 +74,22 @@ class LeanTest < Minitest::Test
     end
   end
 
+  def test_missing_or_malformed_versions_report_the_failed_check
+    Dir.mktmpdir do |dir|
+      tool = File.join(dir, "lean")
+      ["", "SpecHike Lean 4.37", "SpecHike Lean invalid"].each do |version|
+        File.write(tool, <<~SH)
+          #!/bin/sh
+          echo "'specHike' does not depend on any axioms"
+          echo "#{version}"
+        SH
+        File.chmod(0o700, tool)
+        error = assert_raises(SpecHike::Error) { clamp.prove("result >= 0", lean: tool) }
+        assert_match(/Lean version/, error.message)
+      end
+    end
+  end
+
   def test_exit_status_zero_alone_is_not_evidence
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")

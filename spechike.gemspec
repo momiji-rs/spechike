@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = "spechike"
   spec.version = SpecHike::VERSION
   spec.summary = "Formal verification for Ruby developers."
-  spec.description = "Check finite inputs and state machines in Ruby, run TLA+ safety checks and replay counterexamples in Rails tests."
+  spec.description = "Check finite inputs and state machines in Ruby, prove properties of pure methods with Lean, run TLA+ safety checks and replay counterexamples in Rails tests."
   spec.authors = ["SpecHike contributors"]
   spec.license = "MIT"
   spec.homepage = "https://github.com/momiji-rs/spechike"

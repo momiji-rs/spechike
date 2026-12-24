@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 * Pin the republished TLC 1.8.0 JAR, retain the previously pinned build for existing caches and include the verified JAR digest in reports.
 * Check core operation integrity, bound Lean processes and audit tool versions, scope, diagnostics and proof digests. `ProofResult` gains `lean_version`, `scope` and `warnings`.
 * Prove restricted MRI methods from their loaded definitions with `Lean.from_method` and RSpec `prove`.
 * Translate Boolean and integer list operations, signed cent arithmetic and path-specific divisor obligations. Try list induction in Lean.
 * Link each property to finite checks, Lean proofs, model observations and graph conformance with `Report#property`. Export a replayable refund example.
+* Accept semicolon separators in single-expression conditional branches. Report missing or malformed Lean version information separately from axiom failures.
+* Reject range subclasses in finite checks and verify the number of values visited at each depth. Use a plain integer range or an explicit enumeration.
 
 ## 0.9.0
 

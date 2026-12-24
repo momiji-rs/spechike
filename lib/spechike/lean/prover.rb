@@ -29,7 +29,8 @@ module SpecHike
           end
 
           raise Error, "Unexpected Lean exit #{status.inspect}: #{log.lines.first(10).join}" unless status == 0
-          raise Error, "Missing or untrusted Lean axiom report" unless version && trusted?(log.delete_suffix("\nSpecHike Lean #{version}"))
+          raise Error, "Missing or malformed Lean version report" unless version
+          raise Error, "Missing or untrusted Lean axiom report" unless trusted?(log.delete_suffix("\nSpecHike Lean #{version}"))
 
           ProofResult.new(:proved, source, nil, version, scope, warnings)
         end
