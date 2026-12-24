@@ -64,6 +64,32 @@ class PropertyTest < Minitest::Test
     refute @report.passed?
   end
 
+  def test_model_and_implementation_observe_actual_array_contents
+    xs = [1]
+    def xs.map(*) = [0]
+    function = SpecHike::Lean.function(:xs, types: { xs: [Integer] }, body: "xs.sum")
+    model = { initial: { xs: xs, result: 0 }, project: ->(**state) { state }, transitions: ->(*) {} }
+    options = { domains: { xs: [[0]] }, lean: nil, model: model }
+    row = @report.property(:Model, function, "result == xs.sum", **options)
+    assert row.model.violated?
+    assert_equal [1], row.model.states.first.fetch("xs")
+
+    adapter = Struct.new(:snapshot, :enabled_actions)
+    state = { xs: [0], result: 0 }
+    model[:initial] = state
+    factory = ->(*) { adapter.new({ xs: xs, result: 0 }, []) }
+    row = @report.property(:Implementation, function, "result == xs.sum", **options, implementation: factory)
+    assert row.model.passed?
+    assert_equal :state, row.implementation.mismatch
+    assert_equal [1], row.implementation.actual.fetch("xs")
+
+    actions = [[:Unexpected, {}]]
+    def actions.map(*) = []
+    factory = ->(*) { adapter.new(state, actions) }
+    row = @report.property(:Actions, function, "result == xs.sum", **options, implementation: factory)
+    assert_equal :actions, row.implementation.mismatch
+  end
+
   def test_limit_domain_is_independent_of_the_engine_budget
     function = SpecHike::Lean.function(:limit, body: "limit")
     domains = { limit: 0..2 }

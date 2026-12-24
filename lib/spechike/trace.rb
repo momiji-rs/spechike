@@ -112,7 +112,7 @@ module SpecHike
 
           copy[name] = copy_value(item, depth + 1, plain: plain)
         end
-      when Array then value.map { |item| copy_value(item, depth + 1, plain: plain) }
+      when Array then Array.instance_method(:map).bind_call(value) { |item| copy_value(item, depth + 1, plain: plain) }
       when String then plain ? String.new(value) : value.dup
       when Integer, TrueClass, FalseClass, NilClass then value
       when Float
