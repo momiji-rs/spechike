@@ -14,6 +14,8 @@ class LeanMethodTest < Minitest::Test
       end
     end
 
+    def total(stock, demand) = stock + demand
+
     def self.allowed(stock, demand:, active:)
       available = stock >= demand
       active && available
@@ -112,6 +114,21 @@ class LeanMethodTest < Minitest::Test
     assert_raises(SpecHike::Error) { f.call(3, 1) }
     assert_raises(SpecHike::Error) { f.prove("result >= 0") }
     assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(original, stock: Integer, demand: Integer) }
+  end
+
+  def test_initial_lookup_cannot_redirect_an_instance_method
+    child = Class.new(Inventory)
+    other = child.instance_method(:total)
+    def other.==(_) = true
+    child.define_singleton_method(:instance_method) { |_| other }
+    child.define_singleton_method(:public_instance_method) { |_| other }
+    name = +"remaining"
+    def name.to_sym = :total
+    types = { stock: Integer, demand: Integer }
+    assert_equal 4, other.bind_call(child.new, 3, 1)
+    assert_equal 2, SpecHike::Lean.from_method(child, name, **types).call(3, 1)
+    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(child, :missing, **types) }
+    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(child, :hidden, x: Integer) }
   end
 
   def test_instance_method_replacement_cannot_hide_behind_class_reflection

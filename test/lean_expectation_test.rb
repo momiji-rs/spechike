@@ -7,6 +7,7 @@ require "spechike/lean/expectation"
 class LeanExpectationTest < Minitest::Test
   class Calculator
     def self.answer = 42
+    def self.other_answer = 0
     def answer = 42
     def difference(a, b) = a - b
     def self.add(a, b) = a + b
@@ -109,6 +110,17 @@ class LeanExpectationTest < Minitest::Test
       child.define_singleton_method(:public_instance_method) { |_| raise "unexpected public_instance_method" }
       assert group.prove(:answer, on: :class) { expect(described_class.answer).to eq(42) }.proved?
       assert group.prove(:answer) { expect(subject.answer).to eq(42) }.proved?
+    end
+
+    def test_explicit_claim_is_bound_to_the_requested_class_method
+      child = Class.new(Calculator)
+      group = Class.new(Group) { define_method(:described_class) { child } }
+      child.define_singleton_method(:public_method) { |_| method(:other_answer) }
+      assert_equal 0, child.public_method(:answer).call
+      assert_raises(SpecHike::ProofFailure) { group.prove(:answer, on: :class, claim: "result == 0") }
+      proof = group.prove(:answer, on: :class, claim: "result == 42")
+      assert proof.proved?
+      assert_equal "answer", proof.scope.fetch(:ruby).fetch(:method)
     end
 
     def test_inherited_proof_keeps_the_described_class
