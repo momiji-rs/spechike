@@ -165,6 +165,27 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_internal_filenames_cannot_disguise_replaced_operators
+    [
+      ["Integer", "-", "n - 1", "def -(other) = self + other", "<internal:numeric>"],
+      ["Integer", "abs", "n.abs", "def abs = 0", "<internal:numeric>"],
+      ["Array", "sum", "[n].sum", "def sum = 0", "<internal:array>"]
+    ].each do |type, name, body, replacement, filename|
+      code = <<~CODE
+        function = SpecHike::Lean.function(:n, body: #{body.inspect})
+        #{type}.class_eval(#{replacement.inspect}, #{filename.inspect})
+        begin
+          function.call(7)
+          abort "accepted a disguised #{type}##{name}"
+        rescue SpecHike::Error => e
+          abort e.message unless e.message.include?("#{type}##{name}")
+        end
+      CODE
+      output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+      assert status.success?, output
+    end
+  end
+
   def test_scalar_type_predicates_cannot_admit_ill_typed_inputs
     code = <<~'CODE'
       integer = SpecHike::Lean.function(:n, body: "n")

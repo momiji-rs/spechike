@@ -29,6 +29,7 @@ module SpecHike
     end
 
     module Semantics
+      BUILTIN_OPCODES = %i[invokebuiltin opt_invokebuiltin_delegate opt_invokebuiltin_delegate_leave].freeze
       EQUALITY_OWNERS = { Integer => Numeric, Array => Array, TrueClass => Kernel, FalseClass => Kernel }.freeze
       OPERATIONS = {
         Proc => %i[call], Hash => %i[values_at],
@@ -43,15 +44,28 @@ module SpecHike
         OPERATIONS.each do |type, names|
           names.each do |name|
             method = Lookup.public_instance(type, name)
-            location = method.source_location&.first
             next if method.owner.equal?(owner_for(type, name)) && method.original_name == name &&
-                    [nil, "<internal:numeric>", "<internal:array>"].include?(location)
+                    native_operation?(type, name, method)
 
             raise Error, "Unsupported replacement of #{type}##{name}"
           end
         end
       rescue NameError => e
         raise Error, "Missing standard operation: #{e.message}"
+      end
+
+      def native_operation?(type, name, method)
+        path = method.source_location&.first
+        return true unless path
+        return false unless defined?(RubyVM::InstructionSequence)
+
+        numeric = type == Integer && %i[-@ abs].include?(name) && path == "<internal:numeric>"
+        return false unless numeric || (type == Array && path == "<internal:array>")
+
+        sequence = RubyVM::InstructionSequence.of(method)
+        sequence && sequence.to_a.last.any? do |instruction|
+          Lookup.exact_type?(instruction, Array) && BUILTIN_OPCODES.include?(instruction.first)
+        end
       end
 
       def owner_for(type, name)
