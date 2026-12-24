@@ -165,6 +165,51 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_replaced_proc_call_cannot_change_the_identity_function
+    code = <<~'CODE'
+      identity = SpecHike::Lean.function(:n, body: "n")
+      abort unless identity.call(5) == 5
+      Proc.prepend(Module.new do
+        def call(*args, **kwargs, &block)
+          return 0 if args == [[5]]
+          super
+        end
+      end)
+      abort unless identity.expression.evaluate.call([5]) == 0
+      begin
+        identity.call(5)
+        abort "accepted a replaced evaluator"
+      rescue SpecHike::Error => e
+        abort e.message unless e.message.include?("Proc#call")
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
+  def test_replaced_values_at_cannot_substitute_contract_inputs
+    code = <<~'CODE'
+      identity = SpecHike::Lean.function(:n, body: "n")
+      report = SpecHike::Report.new
+      Hash.prepend(Module.new do
+        def values_at(*keys)
+          return [0] if keys == [:n] && self == { n: 5 }
+          super
+        end
+      end)
+      abort unless { n: 5 }.values_at(:n) == [0]
+      begin
+        report.property(:Zero, identity, "result == 0", domains: { n: [5] }, lean: nil)
+        abort "accepted a substituted input"
+      rescue SpecHike::Error => e
+        abort e.message unless e.message.include?("Hash#values_at")
+        abort if report.passed?
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_altered_result_equality_cannot_certify_a_mismatched_observation
     [[Integer, 1, 999], [TrueClass, true, false], [FalseClass, false, true], [Array, [1], [999]]].each do |type, expected, observed|
       code = <<~CODE

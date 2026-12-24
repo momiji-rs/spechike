@@ -29,6 +29,7 @@ module SpecHike
     module Semantics
       EQUALITY_OWNERS = { Integer => Numeric, Array => Array, TrueClass => Kernel, FalseClass => Kernel }.freeze
       OPERATIONS = {
+        Proc => %i[call], Hash => %i[values_at],
         Integer => %i[+ - -@ * / % abs == != > >= < <= <=> to_s public_send eql?],
         TrueClass => %i[& | == != ! to_s public_send eql?], FalseClass => %i[& | == != ! to_s public_send eql?],
         Array => %i[fetch + zip each map select count sum min max length size == != all? join public_send eql?]
