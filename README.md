@@ -508,6 +508,23 @@ by the adapter. A replay also relies on a faithful projection of application
 state. A proof of a pure calculation leaves the surrounding Rails workflow,
 external effects and resource exhaustion outside its scope.
 
+#### Running proofs in a separate process
+
+For pure code that can load independently of Rails, run a standalone
+verification file before booting the application. From this checkout with
+Lean on `PATH`, the following command writes three refund proofs and a JSON
+report.
+
+```sh
+mkdir -p tmp/verification
+env -u RUBYOPT -u RUBYLIB ruby --disable-gems -Ilib examples/refunds.rb tmp/verification
+```
+
+This starts a fresh interpreter without RubyGems or Ruby preload settings.
+It still trusts the executable, environment and files it loads. Keep
+application replay in the application process when the adapter depends on
+Rails. The standalone run cannot attest to patches or state in that process.
+
 ### Track one property across engines
 
 ```ruby
