@@ -32,6 +32,8 @@ class LeanIntegrityTest < Minitest::Test
   def test_replacements_before_or_after_construction_cannot_be_certified
     code = <<~'CODE'
       original = SpecHike::Lean.function(:n, body: "n - 1")
+      subtraction = Integer.public_instance_method(:-)
+      Integer.define_singleton_method(:public_instance_method) { |name| name == :- ? subtraction : super(name) }
       Integer.prepend(Module.new do
         def -(other)
           return -1 if self == 7 && other == 1

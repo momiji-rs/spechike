@@ -2,6 +2,14 @@
 
 module SpecHike
   module Lean
+    module Lookup
+      BOUND = Kernel.instance_method(:public_method)
+      INSTANCE = Module.instance_method(:public_instance_method)
+
+      def self.bound(receiver, name) = BOUND.bind_call(receiver, name)
+      def self.public_instance(klass, name) = INSTANCE.bind_call(klass, name)
+    end
+
     module Semantics
       EQUALITY_OWNERS = { Integer => Numeric, Array => Array, TrueClass => Kernel, FalseClass => Kernel }.freeze
       OPERATIONS = {
@@ -15,7 +23,7 @@ module SpecHike
       def check!
         OPERATIONS.each do |type, names|
           names.each do |name|
-            method = type.public_instance_method(name)
+            method = Lookup.public_instance(type, name)
             location = method.source_location&.first
             next if method.owner.equal?(owner_for(type, name)) && method.original_name == name &&
                     [nil, "<internal:numeric>", "<internal:array>"].include?(location)

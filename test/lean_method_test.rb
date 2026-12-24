@@ -101,6 +101,42 @@ class LeanMethodTest < Minitest::Test
     assert_equal 2, remaining.call(3, 1)
   end
 
+  def test_bound_method_replacement_cannot_hide_behind_receiver_reflection
+    receiver = Inventory.new
+    original = receiver.method(:remaining)
+    f = SpecHike::Lean.from_method(original, stock: Integer, demand: Integer)
+    receiver.define_singleton_method(:public_method) { |_| original }
+    assert_equal 2, f.call(3, 1)
+    receiver.define_singleton_method(:remaining) { |stock, demand| stock + demand }
+    assert_equal 4, receiver.remaining(3, 1)
+    assert_raises(SpecHike::Error) { f.call(3, 1) }
+    assert_raises(SpecHike::Error) { f.prove("result >= 0") }
+    assert_raises(SpecHike::Error) { SpecHike::Lean.from_method(original, stock: Integer, demand: Integer) }
+  end
+
+  def test_instance_method_replacement_cannot_hide_behind_class_reflection
+    child = Class.new(Inventory)
+    original = child.instance_method(:remaining)
+    child.define_singleton_method(:instance_method) { |_| original }
+    child.define_singleton_method(:public_instance_method) { |_| original }
+    f = SpecHike::Lean.from_method(child, :remaining, stock: Integer, demand: Integer)
+    assert_equal 2, f.call(3, 1)
+    child.define_method(:remaining) { |stock, demand| stock + demand }
+    assert_equal 4, child.new.remaining(3, 1)
+    assert_raises(SpecHike::Error) { f.call(3, 1) }
+    assert_raises(SpecHike::Error) { f.prove("result >= 0") }
+    assert_raises(ArgumentError) { SpecHike::Lean.from_method(child, :remaining, stock: Integer, demand: Integer) }
+  end
+
+  def test_public_lookup_rejects_a_method_after_visibility_changes
+    child = Class.new(Inventory)
+    original = child.instance_method(:remaining)
+    f = SpecHike::Lean.from_method(child, :remaining, stock: Integer, demand: Integer)
+    child.define_singleton_method(:public_instance_method) { |_| original }
+    child.send(:private, :remaining)
+    assert_raises(SpecHike::Error) { f.call(3, 1) }
+  end
+
   def test_rejects_stale_disk_source_refinements_and_method_replacement
     Dir.mktmpdir do |directory|
       file = File.join(directory, "model.rb")

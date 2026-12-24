@@ -7,15 +7,22 @@ module SpecHike
       attr_reader :names, :identity, :statements
 
       def initialize(target, name)
-        if target.is_a?(Module) && (name.is_a?(Symbol) || name.is_a?(String))
+        if Module === target && (Symbol === name || String === name)
           @lookup = target
-          target = @lookup.instance_method(name)
-        elsif !target.is_a?(Method) || !name.nil?
+          @name = String === name ? String.instance_method(:to_sym).bind_call(name) : name
+          target = current_definition
+        elsif Method === target && name.nil?
+          @receiver = Method.instance_method(:receiver).bind_call(target)
+          @name = Method.instance_method(:name).bind_call(target)
+          supplied = Method.instance_method(:unbind).bind_call(target)
+          target = current_definition
+          raise Error, "Ruby method changed before translation" unless target == supplied
+        else
           raise ArgumentError, "Pass a bound method or a lookup class and instance method name"
         end
         raise ArgumentError, "Expected an unaliased Ruby method" unless target.original_name == target.name
 
-        @target = target
+        @definition = target
         @names = target.parameters.map(&:last).freeze
         @keywords = target.parameters.filter_map { |kind, name| name if kind == :keyreq }.freeze
         unless target.parameters.all? { |kind, name| %i[req keyreq].include?(kind) && name }
@@ -31,19 +38,12 @@ module SpecHike
       end
 
       def check!
-        current = if @target.is_a?(Method)
-                    @target.receiver.public_method(@target.name)
-                  else
-                    @lookup.public_instance_method(@target.name)
-                  end
-        raise Error, "Ruby method changed since translation" unless @target == current
+        raise Error, "Ruby method changed since translation" unless @definition == current_definition
         return if Digest::SHA256.file(@snapshot.path).hexdigest == @snapshot.digest
 
         raise ArgumentError, "Ruby source file changed since translation"
       rescue SystemCallError
         raise ArgumentError, "Cannot read Ruby source"
-      rescue NameError
-        raise Error, "Ruby method is no longer public"
       end
 
       def self.extract(target, kind)
@@ -86,6 +86,16 @@ module SpecHike
 
       private
 
+      def current_definition
+        if @lookup
+          Lookup.public_instance(@lookup, @name)
+        else
+          Lookup.bound(@receiver, @name).unbind
+        end
+      rescue NameError
+        raise Error, "Ruby method is no longer public"
+      end
+
       def parse
         case Ripper.sexp(@snapshot.text)
         in [:program, [[:def, [:@ident, name, _], params, body]]]
@@ -99,7 +109,7 @@ module SpecHike
           positional = Array(required).map { |arg| arg[1].to_sym }
           labels = Array(keywords).map { |label, _| label[1].delete_suffix(":").to_sym }
           statements = [statements] if statements.first.is_a?(Symbol)
-          return statements if name.to_sym == @target.name && positional + labels == names && labels == @keywords
+          return statements if name.to_sym == @name && positional + labels == names && labels == @keywords
         else
         end
         raise ArgumentError, "Unsupported method signature or body"
