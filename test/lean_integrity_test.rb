@@ -55,6 +55,25 @@ class LeanIntegrityTest < Minitest::Test
     assert status.success?, output
   end
 
+  def test_array_ancestry_cannot_hide_an_extension
+    code = <<~'CODE'
+      sum = SpecHike::Lean.function(:xs, types: { xs: [Integer] }, body: "xs.sum")
+      extension = Module.new { def sum = 0 }
+      values = [1].extend(extension)
+      calls = 0
+      Array.define_singleton_method(:ancestors) { (calls += 1) == 2 ? [extension] + super() : super() }
+      abort unless values.sum == 0
+      begin
+        sum.call(values)
+        abort "accepted an extended array"
+      rescue ArgumentError
+        abort unless sum.call([1]) == 1
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_lookup_rejects_non_native_equality_before_loading
     code = <<~'CODE'
       UnboundMethod.prepend(Module.new { def ==(_) = true })

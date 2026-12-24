@@ -63,8 +63,9 @@ module SpecHike
         return false unless Kernel.instance_method(:instance_of?).bind_call(value, Array)
 
         singleton = Kernel.instance_method(:singleton_class).bind_call(value)
-        chain = Module.instance_method(:ancestors).bind_call(singleton)
-        return false unless chain.first.equal?(singleton) && chain.drop(1) == Array.ancestors
+        ancestors = Module.instance_method(:ancestors)
+        chain = ancestors.bind_call(singleton)
+        return false unless chain.first.equal?(singleton) && chain.drop(1) == ancestors.bind_call(Array)
         return false unless Module.instance_method(:instance_methods).bind_call(singleton, false).empty?
         return false unless Module.instance_method(:private_instance_methods).bind_call(singleton, false).empty?
 
