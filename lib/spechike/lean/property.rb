@@ -36,14 +36,21 @@ module SpecHike
         SpecHike.when(applicable?(inputs)) { holds?(inputs, @function.expression.evaluate.call(inputs)) }
       end
 
-      def observe(fields)
-        raise ArgumentError, "Project a hash with :result" unless fields.is_a?(Hash) && fields.key?(:result)
+      def observe(projection)
+        raise ArgumentError, "Project a hash with :result" unless Hash === projection
 
-        inputs = arguments(fields.except(:result))
+        fields = {}
+        Hash.instance_method(:each_pair).bind_call(projection) do |key, value|
+          raise ArgumentError, "Expected symbol projection keys" unless Symbol === key
+
+          fields[key] = value
+        end
+        observed = fields.delete(:result) { raise ArgumentError, "Project a hash with :result" }
+        inputs = arguments(fields)
         return false unless applicable?(inputs)
 
         expected = @function.expression.evaluate.call(inputs)
-        expected.eql?(fields.fetch(:result)) && holds?(inputs, expected)
+        expected.eql?(observed) && holds?(inputs, expected)
       end
 
       private

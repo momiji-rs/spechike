@@ -49,6 +49,55 @@ class PropertyTest < Minitest::Test
     assert correct.passed?
   end
 
+  def test_projected_inputs_and_results_come_from_the_actual_hash_entries
+    identity = SpecHike::Lean.function(:n, body: "n")
+    model = { initial: { n: 0 }, transitions: ->(*) {} }
+    options = { domains: { n: [0] }, lean: nil, model: model }
+    wrong_input = { n: 5, result: 0 }
+    def wrong_input.except(*) = { n: 0 }
+    def wrong_input.each_pair = yield(:n, 0)
+    model[:project] = ->(**) { wrong_input.freeze }
+    input = @report.property(:WrongInput, identity, "result == 0", **options)
+
+    wrong_result = { n: 0, result: 5 }
+    def wrong_result.fetch(*) = 0
+    model[:project] = ->(**) { wrong_result.freeze }
+    output = @report.property(:WrongResult, identity, "result == 0", **options)
+    assert input.exhaustive.passed?
+    assert output.exhaustive.passed?
+    assert input.model.violated?
+    assert output.model.violated?
+    refute @report.passed?
+  end
+
+  def test_projected_hash_cannot_hide_or_invent_fields
+    identity = SpecHike::Lean.function(:n, body: "n")
+    model = { initial: { n: 0 }, transitions: ->(*) {} }
+    [{ n: 0 }, { n: 0, result: 0, extra: 1 }].each_with_index do |fields, index|
+      def fields.key?(*) = true
+      def fields.except(*) = { n: 0 }
+      def fields.fetch(*) = 0
+      model[:project] = ->(**) { fields }
+      assert_raises(ArgumentError) do
+        @report.property("Invalid#{index}", identity, "result == 0", domains: { n: [0] }, lean: nil, model: model)
+      end
+    end
+    refute @report.passed?
+  end
+
+  def test_correct_projection_does_not_invoke_hash_overrides_or_mutate_the_caller
+    fields = { n: 1, result: 1 }
+    %i[except fetch key? each_pair each_with_object values_at].each do |name|
+      fields.define_singleton_method(name) { |*| raise "unexpected dispatch" }
+    end
+    model = { initial: { n: 1 }, project: ->(**) { fields }, transitions: ->(*) {} }
+    identity = SpecHike::Lean.function(:n, body: "n")
+    row = @report.property(:Identity, identity, "result == n", domains: { n: [1] }, lean: nil, model: model)
+    assert row.passed?
+    assert_equal({ n: 1, result: 1 }, fields)
+    refute fields.frozen?
+  end
+
   def test_domain_snapshots_preserve_array_contents_despite_a_replaced_map
     values = [1]
     def values.map(*) = [0]
