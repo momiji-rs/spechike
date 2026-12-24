@@ -11,6 +11,24 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_boolean_literals_do_not_dispatch_string_equality_during_evaluation
+    code = <<~'CODE'
+      yes = SpecHike::Lean.function(:x, types: { x: :boolean }, body: "x || true")
+      no = SpecHike::Lean.function(:x, types: { x: :boolean }, body: "x && false")
+      String.prepend(Module.new do
+        def ==(other)
+          return false if eql?("true") && other.eql?("true")
+          return true if eql?("false") && other.eql?("true")
+          super
+        end
+      end)
+      abort "changed true" unless yes.call(false).equal?(true)
+      abort "changed false" unless no.call(true).equal?(false)
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_replacements_before_or_after_construction_cannot_be_certified
     code = <<~'CODE'
       original = SpecHike::Lean.function(:n, body: "n - 1")

@@ -91,8 +91,10 @@ module SpecHike
         in [:@int, /\A(?:0|[1-9][0-9_]*)\z/ => digits, _]
           value = Integer(digits, 10)
           term(Integer, "(#{value} : Int)") { value }
-        in [:var_ref, [:@kw, "true" | "false" => keyword, _]]
-          term(:boolean, keyword.capitalize) { keyword == "true" }
+        in [:var_ref, [:@kw, "true", _]]
+          term(:boolean, "True") { true }
+        in [:var_ref, [:@kw, "false", _]]
+          term(:boolean, "False") { false }
         in [:vcall | :var_ref, [:@ident, name, _]]
           raise ArgumentError, "Unexpected method dispatch" if @method && node.first == :vcall
 
