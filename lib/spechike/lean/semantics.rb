@@ -7,7 +7,7 @@ module SpecHike
       OPERATIONS = {
         Integer => %i[+ - -@ * / % abs == != > >= < <= <=> to_s public_send eql?],
         TrueClass => %i[& | == != ! to_s public_send eql?], FalseClass => %i[& | == != ! to_s public_send eql?],
-        Array => %i[fetch + map select count sum min max length size == != all? join public_send eql?]
+        Array => %i[fetch + zip each map select count sum min max length size == != all? join public_send eql?]
       }.freeze
 
       module_function

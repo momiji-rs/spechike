@@ -102,6 +102,25 @@ class LeanIntegrityTest < Minitest::Test
     end
   end
 
+  def test_zip_cannot_substitute_valid_arguments_for_invalid_inputs
+    code = <<~'CODE'
+      f = SpecHike::Lean.function(:x, types: { x: :boolean }, body: "x")
+      Array.prepend(Module.new do
+        def zip(*)
+          [[:boolean, true]]
+        end
+      end)
+      begin
+        f.call(7)
+        abort "accepted invalid Boolean"
+      rescue SpecHike::Error => e
+        abort e.message unless e.message.include?("Array#zip")
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-e", code)
+    assert status.success?, output
+  end
+
   def test_cleanup_after_the_launcher_exits
     Dir.mktmpdir do |dir|
       tool = File.join(dir, "lean")
