@@ -53,7 +53,7 @@ module SpecHike
         end
 
         source = File.read(iseq.absolute_path, encoding: "UTF-8")
-        if !source.valid_encoding? || Ripper.lex(source).any? { |_, event, token, _| event == :on_ident && token == "using" }
+        if !source.valid_encoding? || possible_refinement?(source)
           raise ArgumentError, "Unsupported encoding or possible refinements"
         end
 
@@ -71,6 +71,19 @@ module SpecHike
         Snapshot.new(lines.join.freeze, iseq.absolute_path.freeze, Digest::SHA256.hexdigest(source).freeze)
       rescue SyntaxError, SystemCallError, KeyError => e
         raise ArgumentError, "Cannot verify Ruby source (#{e.class})"
+      end
+
+      def self.possible_refinement?(source)
+        tokens = Ripper.lex(source).reject { |_, event, _, _| event == :on_sp }
+        tokens.each_with_index.any? do |(_, event, token, _), index|
+          next true if token == "using" && %i[on_ident on_tstring_content].include?(event)
+          next false unless event == :on_ident && %w[send __send__].include?(token)
+
+          argument = index + 1
+          argument += 1 if tokens.dig(argument, 1) == :on_lparen
+          tokens.dig(argument, 1) != :on_symbeg || tokens.dig(argument, 2) != ":" ||
+            !%i[on_comma on_rparen].include?(tokens.dig(argument + 2, 1))
+        end
       end
 
       def self.matches?(compiled, target)

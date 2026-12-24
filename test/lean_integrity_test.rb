@@ -55,6 +55,37 @@ class LeanIntegrityTest < Minitest::Test
     assert status.success?, output
   end
 
+  def test_indirect_refinements_cannot_change_translated_arithmetic
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, "refined.rb")
+      ['send("using", ArithmeticRefinement)', '__send__("us" + "ing", ArithmeticRefinement)',
+       'send(:using, ArithmeticRefinement)'].each do |activation|
+        File.write(file, <<~RUBY)
+          module ArithmeticRefinement
+            refine Integer do
+              def -(other) = self + other
+            end
+          end
+          class RefinedInventory
+            #{activation}
+            def self.remaining(stock) = stock - 1
+          end
+        RUBY
+        code = <<~'CODE'
+          abort unless RefinedInventory.remaining(7) == 8
+          begin
+            SpecHike::Lean.from_method(RefinedInventory.method(:remaining), stock: Integer)
+            abort "accepted refined arithmetic"
+          rescue ArgumentError => e
+            abort e.message unless e.message.include?("refinements")
+          end
+        CODE
+        output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike/lean", "-r", file, "-e", code)
+        assert status.success?, "#{activation} #{output}"
+      end
+    end
+  end
+
   def test_array_ancestry_cannot_hide_an_extension
     code = <<~'CODE'
       sum = SpecHike::Lean.function(:xs, types: { xs: [Integer] }, body: "xs.sum")

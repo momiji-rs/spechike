@@ -478,8 +478,11 @@ Missing tools, timeouts and unexpected diagnostics raise errors.
 
 The guarantee depends on the translator, MRI source inspection, ordinary
 core operations, stable code and a trusted Lean installation. SpecHike
-rejects detectable core replacements and files using refinements. Use a
-clean process without runtime instrumentation that changes semantics.
+rejects detectable core replacements. Its file-wide refinement check
+rejects `using` identifiers and string tokens, and `send` or `__send__`
+without a literal symbol target. This conservative check can reject
+unrelated code and cannot detect every dynamic activation. Use a clean
+process without refinements or instrumentation that changes semantics.
 The proof covers the translated definition under the declared types and
 guard. Dynamic dispatch elsewhere, mutable application state, resource
 exhaustion and a surrounding Rails workflow remain outside its scope.
