@@ -125,8 +125,8 @@ module SpecHike
           iterate(compile(inner), op, block)
         in [:binary, left, op, right]
           combine(compile(left), op, compile(right))
-        in [:if, test, [yes], [:else, [no]]]
-          compile([:ifop, test, yes, no])
+        in [:if, test, yes, [:else, no]]
+          compile([:ifop, test, branch_expression(yes), branch_expression(no)])
         in [:ifop, test, yes, no]
           condition = compile(test).expect(:boolean)
           positive = compile(yes)
@@ -139,6 +139,13 @@ module SpecHike
         else
           raise ArgumentError, "Unsupported expression"
         end
+      end
+
+      def branch_expression(statements)
+        expressions = statements.reject { |node| node == [:void_stmt] }
+        raise ArgumentError, "Expected one expression per branch" unless expressions.size == 1
+
+        expressions.first
       end
 
       def combine(left, op, right)
