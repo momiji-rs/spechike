@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
+require "open3"
 
 class ExhaustiveTest < Minitest::Test
   def test_checks_the_cartesian_product_in_declared_order
@@ -181,6 +182,33 @@ class ExhaustiveTest < Minitest::Test
     [nil, "all", (0..), (..1), ("a".."z"), [Object.new], cycle].each do |domain|
       assert_raises(ArgumentError) { SpecHike.exhaustive(x: domain) { flunk } }
     end
+  end
+
+  def test_inconsistent_iteration_cannot_claim_complete_coverage
+    code = <<~'CODE'
+      Range.prepend(Module.new do
+        def each(&block)
+          return super unless self.begin == 10 && self.end == 12
+          yield 10
+          yield 11
+          yield 12 if exclude_end?
+        end
+      end)
+      [10..12, 10...12].each do |domain|
+        seen = []
+        begin
+          SpecHike.exhaustive(n: domain) do |n:|
+            seen << n
+            { ok: true }
+          end
+          abort "accepted incorrect count"
+        rescue SpecHike::Error
+          abort unless seen == [10, 11]
+        end
+      end
+    CODE
+    output, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-Ilib", "-rspechike", "-e", code)
+    assert status.success?, output
   end
 
   def test_limit_counts_prefixes_and_never_reports_a_partial_pass

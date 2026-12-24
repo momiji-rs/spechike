@@ -99,7 +99,7 @@ module SpecHike
       @domains = domains.map do |name, domain|
         raise ArgumentError, "Expected symbol input names" unless name.is_a?(Symbol)
 
-        [name, domain.is_a?(Proc) ? domain : values(name, domain)]
+        [name, Proc === domain ? domain : values(name, domain)]
       end
       @counts = Array.new(domains.size, 0)
       @applicable = Hash.new(0)
@@ -127,11 +127,19 @@ module SpecHike
     def values(name, domain)
       case domain
       when Range
-        unless domain.begin.is_a?(Integer) && domain.end.is_a?(Integer)
+        unless Kernel.instance_method(:instance_of?).bind_call(domain, Range)
+          raise ArgumentError, "Expected a plain range for #{name}"
+        end
+
+        first = Range.instance_method(:begin).bind_call(domain)
+        last = Range.instance_method(:end).bind_call(domain)
+        unless Integer === first && Integer === last
           raise ArgumentError, "Expected a finite integer range for #{name}"
         end
-        check_limit(name, domain.size)
-        domain
+
+        range = Range.new(first, last, Range.instance_method(:exclude_end?).bind_call(domain))
+        check_limit(name, range.size)
+        range
       when Array, Enumerator
         items = []
         each = Array === domain ? Array.instance_method(:each).bind(domain) : domain.method(:each_entry)
@@ -181,13 +189,17 @@ module SpecHike
     def visit(inputs)
       depth = inputs.size
       name, domain = @domains.fetch(depth)
-      domain = values(name, domain.call(**inputs)) if domain.is_a?(Proc)
-      @counts[depth] += domain.size
-      check_limit(name, @counts[depth])
+      domain = values(name, domain.call(**inputs)) if Proc === domain
+      expected = @counts[depth] + domain.size
+      check_limit(name, expected)
       domain.each do |value|
+        @counts[depth] += 1
+        raise Error, "Too many values yielded for #{name}" if @counts[depth] > expected
+
         row = inputs.merge(name => value)
         depth + 1 == @domains.size ? evaluate(row) : visit(row)
       end
+      raise Error, "Too few values yielded for #{name}" if @counts[depth] < expected
     end
 
     def evaluate(inputs)

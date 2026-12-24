@@ -78,9 +78,12 @@ one property on 186 inputs. The bounded rule passes all 1,215.
 ### Bounds and results
 
 - Supply domains as keyword arguments in traversal order. Each domain is an
-  array, a finite integer range or an enumerator. A proc receives all earlier
+  array, a plain finite integer range or an enumerator. SpecHike rejects
+  range subclasses and reads the original endpoints and exclusion flag
+  of ordinary ranges. A proc receives all earlier
   inputs as keywords and returns a domain. Empty branches are skipped. Repeated
-  values count as separate cases.
+  values count as separate cases. A mismatch between the expected and
+  visited counts at any depth aborts the check.
 - Input values can be strings, symbols, integers, floats, booleans, `nil` or
   nested arrays and plain hashes of those values. Strings, containers and
   hash default values are copied and frozen. Hash subclasses, default procs

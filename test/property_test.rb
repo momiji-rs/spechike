@@ -170,6 +170,37 @@ class PropertyTest < Minitest::Test
     assert_equal ["n"], @report.to_h.dig(:checks, "Inputs/exhaustive", :domains)
   end
 
+  def test_range_subclasses_cannot_claim_missing_cases
+    short = Class.new(Range) do
+      def each = yield(0)
+      def instance_of?(*) = true
+    end.new(0, 2)
+    identity = SpecHike::Lean.function(:n, body: "n")
+    assert_raises(ArgumentError) do
+      @report.property(:Missing, identity, "result == 0", domains: { n: short }, lean: nil)
+    end
+    refute @report.passed?
+    assert_equal "error", @report.to_h.dig(:checks, "Missing/exhaustive", :status)
+    assert_raises(ArgumentError) do
+      SpecHike.exhaustive(x: [1], n: ->(x:) { short }) { { ok: true } }
+    end
+  end
+
+  def test_range_overrides_cannot_hide_a_counterexample
+    domain = (0...3).dup
+    def domain.each = yield(0)
+    def domain.begin = 1
+    def domain.end = 0
+    def domain.exclude_end? = false
+    def domain.size = 1
+    identity = SpecHike::Lean.function(:n, body: "n")
+    row = @report.property(:Zero, identity, "result == 0", domains: { n: domain }, lean: nil)
+    refute row.passed?
+    assert_equal 3, row.exhaustive.checked
+    assert_equal 3, row.exhaustive.applicable.fetch("Zero")
+    assert_equal({ n: 1 }, row.exhaustive.counterexamples.fetch("Zero"))
+  end
+
   def test_limit_domain_is_independent_of_the_engine_budget
     function = SpecHike::Lean.function(:limit, body: "limit")
     domains = { limit: 0..2 }
