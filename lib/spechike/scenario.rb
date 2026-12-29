@@ -2,6 +2,8 @@
 
 module SpecHike
   Scenario = Data.define(:invariant, :initial, :events) do
+    include JsonDocument
+
     def initialize(invariant:, initial:, events:)
       unless invariant.is_a?(String) && !invariant.strip.empty?
         raise Error, "Expected a nonempty invariant name"

@@ -2,6 +2,8 @@
 
 module SpecHike
   class Report
+    include JsonDocument
+
     def initialize(bounds: {}, assumptions: [])
       @scope = Trace.model_snapshot(bounds: bounds, assumptions: assumptions)
       @checks = {}
