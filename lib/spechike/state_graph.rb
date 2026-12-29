@@ -22,6 +22,14 @@ module SpecHike
       "#<SpecHike::StateGraph #{initial_states.size} initial, #{states.size} states, #{transitions.size} transitions>"
     end
 
+    def as_json(*)
+      raise Error, "StateGraph cannot be serialized to JSON"
+    end
+
+    def to_json(*)
+      raise Error, "StateGraph cannot be serialized to JSON"
+    end
+
     def self.read_tlc(path, count)
       initial = Set.new
       states = {}

@@ -21,7 +21,36 @@ module SpecHike
   class Violation < VerificationFailure; end
   class MissingCoverage < VerificationFailure; end
 
+  module JsonDocument
+    def as_json(options = nil)
+      hash = to_h
+      return hash.as_json(options) if hash.respond_to?(:as_json)
+
+      JsonDocument.jsonify(hash)
+    end
+
+    def to_json(...)
+      to_h.to_json(...)
+    end
+
+    def self.jsonify(value)
+      case value
+      when Hash
+        value.each_with_object({}) { |(key, item), out| out[key.to_s] = jsonify(item) }
+      when Array
+        value.map { |item| jsonify(item) }
+      when Symbol
+        value.name
+      else
+        value.respond_to?(:as_json) ? value.as_json : value
+      end
+    end
+  end
+  private_constant :JsonDocument
+
   CoverageGoal = Data.define(:count, :state, :steps) do
+    include JsonDocument
+
     def reached? = count.positive?
 
     def to_h
@@ -29,8 +58,12 @@ module SpecHike
     end
   end
 
-  Step = Data.define(:name, :context, :before, :after)
+  Step = Data.define(:name, :context, :before, :after) do
+    include JsonDocument
+  end
+
   Result = Data.define(:status, :distinct_states, :invariant, :states, :steps) do
+    include JsonDocument
     def self.passed(count, graph: nil)
       return new(:passed, count, nil, [], []) unless graph
 
