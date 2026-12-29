@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+* Define `as_json` and `to_json` from `to_h` on `Scenario`, `Step`, `CoverageGoal`, `Result` (including captured coverage results), and `Report` so `to_json`, `JSON.generate`, `JSON.pretty_generate`, and `write` agree with or without ActiveSupport.
+* Raise `SpecHike::Error` from `StateGraph#as_json` and `StateGraph#to_json` instead of serializing `Set` inspect strings, while keeping `StateGraph#to_h` unchanged.
+* Pin the republished TLC 1.8.0 JAR from `52a6ba2` while retaining previously pinned builds for existing caches.
+
 ## 0.10.0
 
 * Pin the republished TLC 1.8.0 JAR, retain the previously pinned build for existing caches and include the verified JAR digest in reports.
